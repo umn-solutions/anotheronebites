@@ -313,7 +313,7 @@ export default defineRoute(async (config) => {
 				document.activeElement?.tagName !== "SELECT"
 			) {
 				e.preventDefault();
-				queryTextInput.focusOnInput();
+				focusSearch();
 			}
 		},
 		{ signal: keyAbort.signal },
@@ -363,6 +363,10 @@ export default defineRoute(async (config) => {
 		spellcheck: false,
 	});
 
+	// Focus escape hatch: focusOnInput() lives on FormField (and is a no-op
+	// without a validator), not on TextInput, so focus the <input> directly.
+	const focusSearch = () => queryTextInput.instance?.trigger("focus");
+
 	// "x" clear affordance (active only — hidden by CSS when not is-active)
 	const clearBtn = new Button("x", {
 		class: "app-home-clear",
@@ -375,7 +379,10 @@ export default defineRoute(async (config) => {
 			queryTextInput,
 			clearBtn,
 		],
-		{ class: "app-home-field" },
+		{
+			class: "app-home-field",
+			onClickHandler: focusSearch,
+		},
 	);
 
 	// --- Filter bar (drops in from top on is-active) ---

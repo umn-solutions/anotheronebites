@@ -108,7 +108,8 @@ export default defineRoute(async (config) => {
 
   // ---- Validate button (ADMIN or P4P members only) ----
   const validateBtn = canValidateProposal(accessLevel, userScopes)
-    ? new Button('Validate as project', {
+    ? new Button('Convert to project', {
+        variant: 'primary',
         class: 'app-btn-primary',
         onClickHandler: () => Router.navigateTo('projects/new', { query: { [QUERY_PARAM_PROPOSAL]: uuid } }),
       })

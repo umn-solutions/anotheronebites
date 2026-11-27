@@ -90,19 +90,7 @@ export function createEditTab({ project, umbrellaCtx, umbrellaCurrent, createUmb
   const pmPicker = new PeoplePicker(projectManagerField, { placeholder: 'Select Project Manager', isDisabled: isClosed })
   resetPeoplePickerToStored(pmPicker, projectManagerField, project.ProjectManager)
 
-  // Read-only expected end date with reason line (if umbrella program set, end date is derived)
-  const hasUmbrella = !!(project.LinkedPrograms || project.UmbrellaProgram)
-  const endDateInput = new DateInput(endDateField, { isDisabled: hasUmbrella || isClosed, format: 'yyyy-mm-dd' })
-
-  const endDateField_ = hasUmbrella
-    ? new Container([
-        endDateInput,
-        new Text('Derived from the umbrella project — read only.', {
-          type: 'p',
-          class: 'app-field-reason'
-        })
-      ], { class: 'app-readonly-date-field' })
-    : endDateInput
+  const endDateInput = new DateInput(endDateField, { isDisabled: isClosed, format: 'yyyy-mm-dd' })
 
   // Pass isDisabled at construction time so _isDisabled is set before render.
   // FormControl.set isDisabled guards on isAlive (DOM presence), so it is a no-op
@@ -130,7 +118,7 @@ export function createEditTab({ project, umbrellaCtx, umbrellaCurrent, createUmb
     subCategoryContainer,
     createFormRow([
       createLabeledField('Start Date', new DateInput(startDateField, { format: 'yyyy-mm-dd', isDisabled: isClosed })),
-      createLabeledField('Expected End Date', endDateField_)
+      createLabeledField('Expected End Date', endDateInput)
     ]),
     createLabeledField('Umbrella Project', umbrellaPicker),
     techFieldsContainer
@@ -544,6 +532,11 @@ export function createEditTab({ project, umbrellaCtx, umbrellaCurrent, createUmb
         variant: 'primary',
         class: 'app-btn-primary',
         onClickHandler: async () => {
+          // Client-side guard: end date must not precede start date.
+          if (endDateField.value && startDateField.value && endDateField.value < startDateField.value) {
+            Toast.error('Expected end date cannot be before the start date')
+            return
+          }
           saveChangesBtn.isLoading = true
           const loading = Toast.loading('Saving...')
           try {

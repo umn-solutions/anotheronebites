@@ -6,6 +6,7 @@ import { LIST_PROJECTS, LIST_PROJECT_UPDATES, isProjectClosed, PROJECT_STATUS_CO
 import { createLabeledField, validatedField } from '../../../utils/form-helpers.js'
 import { canPerformAction, canCloseProject } from '../../../utils/access-control.js'
 import { styleAfterRender } from '../../../utils/dynamic-style.js'
+import { createDeleteAction } from '../../../utils/delete-entity.js'
 
 // Tag options for project updates. Stored as a plain string on the update record.
 // All existing updates without a Tag field default to 'Update' on display.
@@ -14,7 +15,7 @@ const UPDATE_TAGS = ['Update', 'Milestone', 'Risk', 'Decision']
 // Marker colour ramp by entry age index (newest = index 0 gets primary green)
 const MARKER_RAMP = ['#00965E', '#39A87B', '#6ABB97', '#8BC8AA', '#8BC8AA']
 
-// Tag-to-CSS-class mapping — pastel pill colours defined in route.css
+// Tag-to-CSS-class mapping -- pastel pill colours defined in route.css
 const TAG_CLASS = {
   Milestone: 'app-timeline-tag--milestone',
   Risk:      'app-timeline-tag--risk',
@@ -24,6 +25,22 @@ const TAG_CLASS = {
 
 function markerColor(index) {
   return MARKER_RAMP[Math.min(index, MARKER_RAMP.length - 1)]
+}
+
+/**
+ * Returns 'Week DD/MM' where DD/MM is the Monday of the current week (local time).
+ * Called each time the new update dialog opens so a long-open page still returns
+ * the correct week even after midnight.
+ */
+function getMondayLabel() {
+  const now = new Date()
+  const day = now.getDay() // 0 = Sunday, 1 = Monday, ..., 6 = Saturday
+  const daysSinceMonday = day === 0 ? 6 : day - 1
+  const mon = new Date(now)
+  mon.setDate(now.getDate() - daysSinceMonday)
+  const dd = String(mon.getDate()).padStart(2, '0')
+  const mm = String(mon.getMonth() + 1).padStart(2, '0')
+  return `Week ${dd}/${mm}`
 }
 
 
@@ -45,6 +62,36 @@ export function createUpdatesTab({ project, updates: initialUpdates, siteApi, uu
   })
   dateFromField.subscribe(() => refreshTimeline())
   dateToField.subscribe(() => refreshTimeline())
+
+  // -------------------------------------------------------------------
+  // Admin delete-update action (LOG-4)
+  // One shared dialog serves all timeline entries. setTarget() is called
+  // per entry before open() to inject the entry-specific message and handler.
+  // Only created for ADMIN users.
+  // -------------------------------------------------------------------
+
+  const deleteUpdateAction = siteAccessLevel === 'ADMIN'
+    ? createDeleteAction({
+        triggerLabel: 'Delete update',
+        dialogTitle: 'Delete project update',
+        message: '',
+        confirmLabel: 'Delete update',
+        loadingText: 'Deleting update...',
+        successText: 'Update deleted',
+        errorText: 'Failed to delete update',
+        conflictText: 'This update was modified by another user. Please reload the page.',
+        navigateTo: null,
+        onSuccess: async () => {
+          try {
+            updates = await siteApi.list(LIST_PROJECT_UPDATES).getItems({ ProjectUUID: uuid })
+            refreshTimeline()
+          } catch (err) {
+            console.error('[UpdatesTab] failed to refresh timeline after delete', err)
+            Toast.warning('Update deleted, but failed to refresh the timeline. Please reload.')
+          }
+        }
+      })
+    : null
 
   // -------------------------------------------------------------------
   // Timeline builder
@@ -84,15 +131,38 @@ export function createUpdatesTab({ project, updates: initialUpdates, siteApi, uu
         submittedBy ? new Text(`· ${submittedBy}`, { type: 'span', class: 'app-timeline-meta__author' }) : null
       ].filter(Boolean), { class: 'app-timeline-meta' })
 
-      const rightCol = new Container([
+      // Admin-only delete button. Each entry captures its own `u` via closure.
+      const actionsRow = deleteUpdateAction
+        ? new Container([
+            new Button('Delete', {
+              variant: 'secondary',
+              class: 'app-btn-danger-outline app-timeline-delete-btn',
+              onClickHandler: () => {
+                deleteUpdateAction.setTarget({
+                  message: `Delete update "${u.Title || 'Untitled'}" from ${u.UpdateDate}?`,
+                  onConfirm: async () => {
+                    await siteApi.list(LIST_PROJECT_UPDATES).deleteItem(u.Id, u['odata.etag'])
+                  }
+                })
+                deleteUpdateAction.dialog.open()
+              }
+            })
+          ], { class: 'app-timeline-entry__actions' })
+        : null
+
+      const rightColItems = [
         u.Title ? new Text(u.Title, { type: 'h4', class: 'app-timeline-title' }) : null,
         metaLine,
         u.Description ? new Text(u.Description, { type: 'p', class: 'app-timeline-desc' }) : null,
+        // Legacy: some entries may have an ExpectedEndDate recorded before LOG-3.
         u.ExpectedEndDate ? new Container([
           new Text('Est. end date', { type: 'span', class: 'app-timeline-section__label' }),
           new Text(u.ExpectedEndDate, { type: 'span', class: 'app-timeline-end-date' })
         ], { class: 'app-timeline-end' }) : null,
-      ].filter(Boolean), { class: 'app-timeline-entry__right' })
+        actionsRow
+      ].filter(Boolean)
+
+      const rightCol = new Container(rightColItems, { class: 'app-timeline-entry__right' })
 
       return new Container([
         styleAfterRender(new Container([], { class: 'app-timeline-entry__left' }), { '--marker-color': color }),
@@ -150,26 +220,51 @@ export function createUpdatesTab({ project, updates: initialUpdates, siteApi, uu
   )
 
   // -------------------------------------------------------------------
-  // New Update dialog
+  // New Update dialog (LOG-1 + LOG-2 + LOG-3)
+  //
+  // FormFields are persistent across opens. Input components (TextInput,
+  // TextArea, ComboBox) are rebuilt fresh on each open via buildDialogInputs()
+  // so that the DOM always reflects the reset FormField values and no stale
+  // text from a previous session appears when the dialog reopens.
   // -------------------------------------------------------------------
 
   const updateTitleField = new FormField({ value: '', validatorCallback: v => typeof v === 'string' && v.trim().length > 0 })
   const descriptionField = new FormField({ value: '', validatorCallback: v => typeof v === 'string' && v.trim().length > 0 })
-  const updateEndDateField = new FormField({ value: project.ExpectedEndDate || '', validatorCallback: v => !v || !project.StartDate || v >= project.StartDate })
   const updateTagField = new FormField({ value: 'Update' })
 
   // Error summary box shown at the top of the dialog when submit fails.
   // Hidden automatically via CSS :empty when it has no children.
   const errorSummary = new Container([], { class: 'app-form-error-summary' })
 
-  const titleVF = validatedField('Title', new TextInput(updateTitleField, { placeholder: 'Short headline' }), true)
-  const descVF  = validatedField('Description', new TextArea(descriptionField, { placeholder: 'Describe what changed...', rows: 5 }), true)
-  const tagVF   = validatedField('Tag', new ComboBox(updateTagField, UPDATE_TAGS, { allowFiltering: false }))
-  const eedVF   = validatedField('Project estimated end date', new DateInput(updateEndDateField, { format: 'yyyy-mm-dd' }))
+  // Mutable validatedField refs -- reassigned by buildDialogInputs() on each open.
+  let titleVF, descVF, tagVF
+
+  // Container that holds the input group; rebuilt on each open via .children setter.
+  const inputsContainer = new Container([])
+
+  /**
+   * Reset FormField values to defaults and rebuild the DOM input components fresh.
+   * Called each time the New update dialog opens so the DOM always shows current
+   * defaults, not whatever the user typed or selected in a previous session.
+   */
+  function buildDialogInputs() {
+    updateTitleField.value = getMondayLabel()
+    descriptionField.value = ''
+    updateTagField.value = 'Update'
+    errorSummary.children = []
+    titleVF = validatedField('Title', new TextInput(updateTitleField, { placeholder: 'Short headline' }), true)
+    descVF  = validatedField('Description', new TextArea(descriptionField, { placeholder: 'Describe what changed...', rows: 5 }), true)
+    tagVF   = validatedField('Tag', new ComboBox(updateTagField, UPDATE_TAGS, { allowFiltering: false }))
+    inputsContainer.children = [titleVF.node, descVF.node, tagVF.node]
+  }
+
+  // Build once at construction so dialog renders with valid child refs on first open.
+  buildDialogInputs()
 
   function clearUpdateErrors() {
     errorSummary.children = []
-    titleVF.setError(null); descVF.setError(null); eedVF.setError(null)
+    if (titleVF) titleVF.setError(null)
+    if (descVF) descVF.setError(null)
   }
 
   const cancelUpdateBtn = new Button('Cancel', {
@@ -182,14 +277,10 @@ export function createUpdatesTab({ project, updates: initialUpdates, siteApi, uu
     variant: 'primary',
     class: 'app-btn-primary',
     onClickHandler: async () => {
+      clearUpdateErrors()
       const errs = []
       if (!updateTitleField.value?.trim()) { titleVF.setError('Required.'); errs.push('Title is required') } else titleVF.setError(null)
       if (!descriptionField.value?.trim()) { descVF.setError('Required.'); errs.push('a description is required') } else descVF.setError(null)
-      const eed = updateEndDateField.value
-      if (eed && project.StartDate && eed < project.StartDate) {
-        eedVF.setError(`Must be on or after ${project.StartDate}.`)
-        errs.push('the end date cannot be before the project start date')
-      } else eedVF.setError(null)
 
       if (errs.length) {
         errorSummary.children = [
@@ -221,19 +312,10 @@ export function createUpdatesTab({ project, updates: initialUpdates, siteApi, uu
           ProjectUUID: uuid,
           Tag: tagVal,
           Description: descriptionField.value,
-          ExpectedEndDate: updateEndDateField.value,
           UpdateDate: new Date().toISOString().split('T')[0],
           SubmittedBy: { email: currentUser.get('email'), displayName: currentUser.get('displayName') },
           SubmittedByEmail: currentUser.get('email')
         })
-        const newEndDate = updateEndDateField.value
-        if (newEndDate && newEndDate !== project.ExpectedEndDate) {
-          await siteApi.list(LIST_PROJECTS).updateItem(project.Id, { ExpectedEndDate: newEndDate }, project['odata.etag'])
-          project.ExpectedEndDate = newEndDate
-          // Refresh etag so a subsequent Close/Reopen on the same page does not 412
-          const [freshAfterEndDate] = await siteApi.list(LIST_PROJECTS).getItemByUUID(uuid)
-          if (freshAfterEndDate?.['odata.etag']) project['odata.etag'] = freshAfterEndDate['odata.etag']
-        }
         loading.success('Update posted')
         newUpdateDialog.close()
         updates = await siteApi.list(LIST_PROJECT_UPDATES).getItems({ ProjectUUID: uuid })
@@ -252,17 +334,12 @@ export function createUpdatesTab({ project, updates: initialUpdates, siteApi, uu
     class: 'app-modal-shell app-modal-shell--create',
     title: 'New update',
     onCloseHandler: () => {
-      updateTitleField.value = ''
-      descriptionField.value = ''
-      updateEndDateField.value = project.ExpectedEndDate || ''
-      updateTagField.value = 'Update'
-      clearUpdateErrors()
+      // Clear error summary on close; fresh inputs are built on the next open.
+      errorSummary.children = []
     },
     content: [
       errorSummary,
-      titleVF.node,
-      descVF.node,
-      new Container([ tagVF.node, eedVF.node ], { class: 'app-update-fieldrow' }),
+      inputsContainer,
       new Container([cancelUpdateBtn, submitUpdateBtn], { class: 'app-modal-actions' })
     ]
   })
@@ -402,13 +479,17 @@ export function createUpdatesTab({ project, updates: initialUpdates, siteApi, uu
 
   // -------------------------------------------------------------------
   // New Update button (hidden when project is closed)
+  // Rebuilds dialog inputs on each click so the DOM is always fresh.
   // -------------------------------------------------------------------
 
   const newUpdateBtn = canAddUpdate && !isClosed
     ? new Button('New update', {
         variant: 'primary',
         class: 'app-btn-primary',
-        onClickHandler: () => newUpdateDialog.open()
+        onClickHandler: () => {
+          buildDialogInputs()
+          newUpdateDialog.open()
+        }
       })
     : null
 
@@ -427,7 +508,7 @@ export function createUpdatesTab({ project, updates: initialUpdates, siteApi, uu
   })
 
   // -------------------------------------------------------------------
-  // Filter toolbar (plain card — no left accent)
+  // Filter toolbar (plain card -- no left accent)
   // -------------------------------------------------------------------
 
   const toolbarRight = [sortBtn]
@@ -462,5 +543,11 @@ export function createUpdatesTab({ project, updates: initialUpdates, siteApi, uu
     updatesCard
   ], { class: 'app-updates-tab' })
 
-  return { view: updatesTab, dialog: newUpdateDialog, closeDialog, reopenDialog }
+  return {
+    view: updatesTab,
+    dialog: newUpdateDialog,
+    closeDialog,
+    reopenDialog,
+    deleteUpdateDialog: deleteUpdateAction?.dialog || null
+  }
 }

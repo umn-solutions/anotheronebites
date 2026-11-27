@@ -149,7 +149,9 @@ export function renderTreeViz(mountEl, treeData, onNodeClick) {
   // Orthogonal connectors
   // Draw: parent bottom-centre → down 28px vertical stub → horizontal spine → up 28px to child top-centre
   // 1px solid #d1d1d1
-  // For the current node, the connector stub going up is #00965E
+  // For the current node, the connector stub going up is coloured by type
+  // (green for programs, dark neutral for projects) so the highlight never
+  // misleads users into thinking a project node is a program.
   // -------------------------------------------------------------------
 
   hierarchy.links().forEach(link => {
@@ -162,7 +164,9 @@ export function renderTreeViz(mountEl, treeData, onNodeClick) {
     const childTop = childY - nodeHeight / 2
     const spineY = parentBottom + verticalStub
     const isCurrentChild = link.target.data.isCurrent
-    const connectorColor = isCurrentChild ? '#00965E' : '#d1d1d1'
+    const connectorColor = isCurrentChild
+      ? (link.target.data.type === 'program' ? '#00965E' : '#333333')
+      : '#d1d1d1'
 
     // Vertical stub down from parent
     g.append('line')
@@ -204,30 +208,25 @@ export function renderTreeViz(mountEl, treeData, onNodeClick) {
       if (!d.data.isCurrent) onNodeClick(d.data)
     })
 
-  // Background rect
+  // Background rect — coloured by TYPE only.
+  // Programs: green wash fill (#E6F4EE), green stroke.
+  // Projects: white fill, gray stroke.
+  // Current node gets a thicker, darker stroke for "you are here" emphasis
+  // regardless of type, so the visual signal is never confused with the green
+  // program colour.
   nodeG.append('rect')
     .attr('width', nodeWidth)
     .attr('height', nodeHeight)
     .attr('rx', 4)
     .attr('ry', 4)
-    .attr('fill', d => {
-      if (d.data.isCurrent) return '#E6F4EE'
-      if (!d.parent) return '#E6F4EE'  // root/ancestor gets wash ground
-      return '#ffffff'
-    })
+    .attr('fill', d => d.data.type === 'program' ? '#E6F4EE' : '#ffffff')
     .attr('stroke', d => {
-      if (d.data.isCurrent) return '#00965E'
-      if (!d.parent) return '#00965E'  // root ancestor
-      if (d.data.type === 'program') return '#8BC8AA'
-      return '#d1d1d1'
+      if (d.data.type === 'program') return d.data.isCurrent ? '#00965E' : '#8BC8AA'
+      return d.data.isCurrent ? '#333333' : '#d1d1d1'
     })
-    .attr('stroke-width', d => {
-      if (d.data.isCurrent) return 2
-      if (!d.parent) return 1.5
-      return 1.5
-    })
+    .attr('stroke-width', d => d.data.isCurrent ? 2.5 : 1.5)
 
-  // Focus ring on current node
+  // Focus ring on current node — neutral for projects, green-tinted for programs
   nodeG.filter(d => d.data.isCurrent)
     .append('rect')
     .attr('width', nodeWidth + 6)
@@ -237,7 +236,7 @@ export function renderTreeViz(mountEl, treeData, onNodeClick) {
     .attr('rx', 6)
     .attr('ry', 6)
     .attr('fill', 'none')
-    .attr('stroke', '#E6F4EE')
+    .attr('stroke', d => d.data.type === 'program' ? '#8BC8AA' : '#c0c0c0')
     .attr('stroke-width', 3)
 
   const PADDING_X = 10

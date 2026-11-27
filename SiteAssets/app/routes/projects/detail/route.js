@@ -116,7 +116,7 @@ export default defineRoute(async (config) => {
     class: `app-status-badge ${statusClass(project.Status)}`
   })
 
-  const { view: updatesTab, dialog: newUpdateDialog, closeDialog, reopenDialog } = createUpdatesTab({
+  const { view: updatesTab, dialog: newUpdateDialog, closeDialog, reopenDialog, deleteUpdateDialog } = createUpdatesTab({
     project, updates, siteApi, uuid, effectiveRole,
     userEmail: user.get('email'),
     siteAccessLevel: user.accessLevel,
@@ -480,5 +480,11 @@ export default defineRoute(async (config) => {
     ].filter(Boolean), { class: 'app-record-header__title-row' }),
   ], { class: 'app-record-header' })
 
-  return [recordHeader, detailBody, newUpdateDialog, ...(closeDialog ? [closeDialog] : []), ...(reopenDialog ? [reopenDialog] : []), ...(deleteDialog ? [deleteDialog] : [])]
+  return [
+    recordHeader, detailBody, newUpdateDialog,
+    ...(closeDialog ? [closeDialog] : []),
+    ...(reopenDialog ? [reopenDialog] : []),
+    ...(deleteUpdateDialog ? [deleteUpdateDialog] : []),
+    ...(deleteDialog ? [deleteDialog] : [])
+  ]
 })

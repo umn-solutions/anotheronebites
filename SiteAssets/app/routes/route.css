@@ -137,6 +137,7 @@
   border-radius: var(--radius-md);
   box-shadow: var(--app-card-shadow);
   z-index: 3;
+  cursor: text;
   /* All geometry and colour transitions in one declaration */
   transition:
     left    420ms cubic-bezier(.33, 0, .67, 1),
@@ -170,6 +171,7 @@
   position: relative;
   flex-shrink: 0;
   transition: border-color 240ms linear;
+  pointer-events: none;
 }
 
 /* The handle */

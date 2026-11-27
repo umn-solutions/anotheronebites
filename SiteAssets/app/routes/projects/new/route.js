@@ -107,7 +107,7 @@ export default defineRoute(async (config) => {
 	if (proposalUuid) {
 		if (!canValidateProposal(user.accessLevel, umbrellaCtx.userScopes)) {
 			console.warn('[projects/new] user cannot validate proposals', { proposalUuid });
-			Toast.warning('You do not have permission to validate proposals. Opening a blank form.');
+			Toast.warning('You do not have permission to convert proposals to projects. Opening a blank form.');
 		} else if (!rawProposalResult?.length) {
 			console.warn('[projects/new] proposal not found or fetch failed', { proposalUuid });
 			if (rawProposalResult !== null) {

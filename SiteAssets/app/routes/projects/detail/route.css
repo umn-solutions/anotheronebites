@@ -487,26 +487,6 @@
   color: var(--app-fg-muted);
 }
 
-/* Read-only date with reason line */
-.app-readonly-date-field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.app-readonly-date-field .nofbiz__dateinput input {
-  background: var(--app-bg-page);
-  border-color: var(--app-border);
-  color: var(--app-fg-disabled);
-}
-
-.app-field-reason {
-  font-size: var(--font-size-200);
-  line-height: var(--line-height-200);
-  color: var(--app-fg-muted);
-  margin: 0;
-}
-
 /* Sticky save bar */
 .app-sticky-save-bar--hidden {
   display: none;
@@ -888,16 +868,6 @@
   margin: -4px 0 0;
 }
 
-/* New-update dialog: field row (Tag | end date) */
-.app-update-fieldrow {
-  display: flex;
-  gap: var(--space-l);
-}
-.app-update-fieldrow > * {
-  flex: 1;
-  min-width: 0;
-}
-
 /* Validated field wrapper + inline error message */
 .app-field {
   display: flex;
@@ -943,6 +913,22 @@
   font-size: var(--font-size-200);
   color: var(--color-danger-fg);
   margin: 0;
+}
+
+/* Timeline entry admin actions row (delete button) */
+.app-timeline-entry__actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* Timeline delete button -- compact size, visually quiet.
+   The class lands on the <button> itself (same element as .nofbiz__button). */
+.app-timeline-delete-btn.nofbiz__button {
+  padding: var(--space-xxs) var(--space-m);
+  font-size: var(--font-size-200);
+  line-height: var(--line-height-200);
+  min-height: 0;
+  height: auto;
 }
 
 /* Close date field: monospace, max-width 220 */
