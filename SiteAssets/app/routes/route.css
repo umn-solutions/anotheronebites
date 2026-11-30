@@ -202,7 +202,7 @@
    Flat hairline card. The item kind shows as a tinted band across the top
    (project green, program blue, proposal grey) holding the kind word and
    the umbrella. Kind colours live on the modifier classes; the band wash is
-   10% of the kind colour so all three read at the same strength.
+   20% of the kind colour so all three read at the same strength.
    Facts are plain text, no pills. */
 
 .app-result-card--project {
@@ -249,7 +249,7 @@
   min-width: 0;
   padding: var(--space-sNudge) var(--space-l);
   background: var(--app-bg-light);
-  background: color-mix(in srgb, var(--app-result-kind) 10%, var(--app-bg-surface));
+  background: color-mix(in srgb, var(--app-result-kind) 20%, var(--app-bg-surface));
   font-size: var(--font-size-200);
   line-height: var(--line-height-200);
   color: var(--app-fg-muted);
