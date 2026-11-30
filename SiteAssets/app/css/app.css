@@ -1780,25 +1780,6 @@ select:focus-visible {
 }
 
 /* ==========================================================================
-   Labeled field + hint wrapper (createLabeledField with description arg)
-   The outer wrapper carries the rhythm margin; the inner FieldLabel and hint
-   receive 0 bottom-margin so the spacing is not doubled.
-   ========================================================================== */
-
-.app-labeled-field-wrap {
-	margin-bottom: 0.75rem;
-}
-
-.app-labeled-field-wrap > .app-labeled-field {
-	margin-bottom: 0;
-}
-
-.app-labeled-field-wrap > .app-field-hint {
-	margin-top: var(--space-xs);
-	margin-bottom: 0;
-}
-
-/* ==========================================================================
    Compatibility aliases (for existing code using old token names)
    ========================================================================== */
 

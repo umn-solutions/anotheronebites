@@ -23,23 +23,19 @@ export function toIdentityList(raw) {
 
 /**
  * Wraps a FieldLabel around an input component.
- * When description is provided, returns a Container([FieldLabel, hint]) so the
- * hint appears directly below the input. Without description, returns the FieldLabel
- * directly (no extra wrapper, same as before).
+ * When description is provided it is shown as the FieldLabel tooltip: an info
+ * icon after the label text, with the description on hover.
  * @param {string} labelText - Display label
  * @param {HTMDElement} inputComponent - The form component to label
  * @param {boolean} [required=false] - Appends ' *' to label when true
- * @param {string|null} [description=null] - Muted hint shown below the input
- * @returns {FieldLabel|Container}
+ * @param {string|null} [description=null] - Help text shown as the label tooltip
+ * @returns {FieldLabel}
  */
 export function createLabeledField(labelText, inputComponent, required = false, description = null) {
   const label = required ? labelText + ' *' : labelText
-  const fieldLabel = new FieldLabel(label, inputComponent, { class: 'app-labeled-field' })
-  if (!description) return fieldLabel
-  return new Container([
-    fieldLabel,
-    new Text(description, { type: 'p', class: 'app-field-hint' }),
-  ], { class: 'app-labeled-field-wrap' })
+  const props = { class: 'app-labeled-field' }
+  if (description) props.tooltip = description
+  return new FieldLabel(label, inputComponent, props)
 }
 
 /**
@@ -115,7 +111,7 @@ export function optionToUserIdentity(opt) {
  * @param {string} labelText - Display label
  * @param {HTMDNode} inputComponent - The form component to label
  * @param {boolean} [required=false] - Appends ' *' to label when true
- * @param {string|null} [description=null] - Muted hint shown below the input (forwarded to createLabeledField)
+ * @param {string|null} [description=null] - Help text shown as the label tooltip (forwarded to createLabeledField)
  * @returns {{ node: Container, setError: (text: string|null) => void }}
  */
 export function validatedField(labelText, inputComponent, required = false, description = null) {
