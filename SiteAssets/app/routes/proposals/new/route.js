@@ -4,7 +4,7 @@ import { createLabeledField, comboValue, focusFirstRequired } from '../../../uti
 import { getFieldHint } from '../../../utils/field-descriptions.js'
 import { generateStructuredId } from '../../../utils/id-generator.js'
 import { loadDefinitions } from '../../../utils/definitions.js'
-import { loadScopes, getScopeOptions, getDefaultUserScope } from '../../../utils/scopes.js'
+import { loadScopes, getUserScopeOptions, getDefaultUserScope } from '../../../utils/scopes.js'
 import { serializeProposalDraft, saveDraft, loadDraftById, attemptDraftDeletion as _attemptDraftDeletion } from '../../../utils/drafts.js'
 import { consumeQueryParam } from '../../../utils/query-params.js'
 
@@ -28,7 +28,7 @@ export default defineRoute(async (config) => {
   const projectTypes = defs.get('ProjectTypes')
   const businessLines = defs.get('BusinessLines')
   const projectStatuses = defs.get('ProjectStatuses')
-  const pmScopeOptions = getScopeOptions(scopeItems)
+  const pmScopeOptions = getUserScopeOptions(scopeItems, currentUserEmail, user.accessLevel)
 
   // Draft state: persists across saves within this route session
   let activeDraftId = incomingDraftId
@@ -78,12 +78,15 @@ export default defineRoute(async (config) => {
   // ---------------------------------------------------------------------------
 
   async function handleSubmit() {
-    if (focusFirstRequired([
+    const requiredFields = [
       { field: titleField, label: 'Title' },
       { field: contextField, label: 'Context' },
       { field: projectTypeField, label: 'Category', test: v => !!comboValue(v) },
-      { field: pmScopeField, label: 'PM scope', test: v => !!comboValue(v) },
-    ])) return
+    ]
+    if (pmScopeOptions.length > 0) {
+      requiredFields.push({ field: pmScopeField, label: 'PM scope', test: v => !!comboValue(v) })
+    }
+    if (focusFirstRequired(requiredFields)) return
 
     const uuid = generateStructuredId('PROP')
     submitBtn.isLoading = true
@@ -179,7 +182,7 @@ export default defineRoute(async (config) => {
   const shortSelects = new Container([
     createLabeledField('Category',     new ComboBox(projectTypeField, projectTypes, { allowFiltering: false, allowCreate: true, placeholder: 'Select...' }), true, getFieldHint('proposal', 'category')),
     createLabeledField('Business line',new ComboBox(businessLineField, businessLines, { allowFiltering: true, allowCreate: true, placeholder: 'Select...' }), false, getFieldHint('proposal', 'businessLine')),
-    createLabeledField('PM scope',     new ComboBox(pmScopeField, pmScopeOptions, { allowFiltering: false, placeholder: 'Select PM scope' }), true, getFieldHint('proposal', 'pmScope')),
+    createLabeledField('PM scope', new ComboBox(pmScopeField, pmScopeOptions, { allowFiltering: false, placeholder: 'Select PM scope', isDisabled: pmScopeOptions.length === 0 }), pmScopeOptions.length > 0, pmScopeOptions.length === 0 ? getFieldHint('proposal', 'pmScopeNoScope') : getFieldHint('proposal', 'pmScope')),
     createLabeledField('Status',       new ComboBox(statusField, projectStatuses, { allowFiltering: false, placeholder: 'Select status' }), false, getFieldHint('proposal', 'status')),
   ], { class: 'app-create-fields-2up' })
 

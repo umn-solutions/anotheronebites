@@ -33,6 +33,7 @@ export const FIELD_HINTS = {
     spoc: 'Contributing projects: single point of contact on the leading team, the person to ask about the overall project.',
     status: 'Current state of the project. To mark it Completed, use Close project on the Project Log tab.',
     pmScope: 'PM organisation the project belongs to. Pre-filled with your scope; decides who else can find it.',
+    pmScopeNoScope: 'You are not in any PM scope, so this item will not be scoped.',
   },
 
   'project.impact': {
@@ -67,6 +68,7 @@ export const FIELD_HINTS = {
     category: 'Type of work, as for projects. Carried over when the proposal becomes a project.',
     businessLine: 'Business line that would sponsor or benefit from the work.',
     pmScope: 'PM organisation that should review the idea. Without a scope, only you and admins can see it.',
+    pmScopeNoScope: 'You are not in any PM scope, so this item will not be scoped.',
     status: 'Where the idea stands, e.g. Pipeline. Becomes the project status when converted.',
     sponsor: 'Senior person backing the idea. Carried over as a project sponsor when converted.',
   },
@@ -77,6 +79,7 @@ export const FIELD_HINTS = {
     sponsor: 'Senior person accountable for the program.',
     stakeholders: "People with an interest in the program's outcome. Listed for information only.",
     pmScope: 'PM organisation that owns the program. Without a scope, everyone can see it.',
+    pmScopeNoScope: 'You are not in any PM scope, so this item will not be scoped.',
     umbrellaProject: 'Program or parent project this one belongs to. Places it in the Umbrella View.',
   },
 }

@@ -3,7 +3,7 @@ import { LIST_PROGRAMS, QUERY_PARAM_DRAFT } from '../../../utils/constants.js'
 import { createLabeledField, createMultiPersonPicker, optionToUserIdentity, resetPeoplePickerToStored, comboValue, focusFirstRequired } from '../../../utils/form-helpers.js'
 import { getFieldHint } from '../../../utils/field-descriptions.js'
 import { generateStructuredId } from '../../../utils/id-generator.js'
-import { loadScopes, getScopeOptions } from '../../../utils/scopes.js'
+import { loadScopes, getUserScopeOptions } from '../../../utils/scopes.js'
 import { createUmbrellaPicker, seedUmbrellaCurrent } from '../../../utils/umbrella-picker.js'
 import { fetchAllDelegations, deriveUserScopes } from '../../../utils/access-control.js'
 import { serializeProgramDraft, saveDraft, loadDraftById, attemptDraftDeletion as _attemptDraftDeletion } from '../../../utils/drafts.js'
@@ -32,7 +32,7 @@ export default defineRoute(async (config) => {
     userScopes: deriveUserScopes(scopeItems, user.get('email')),
     excludeUuid: undefined,
   }
-  const pmScopeOptions = getScopeOptions(scopeItems)
+  const pmScopeOptions = getUserScopeOptions(scopeItems, user.get('email'), user.accessLevel)
 
   // Draft state: persists across saves within this route session
   let activeDraftId   = incomingDraftId
@@ -82,12 +82,15 @@ export default defineRoute(async (config) => {
   // ---------------------------------------------------------------------------
 
   async function handleSubmit() {
-    if (focusFirstRequired([
+    const requiredFields = [
       { field: programNameField, label: 'Program name' },
       { field: contextField, label: 'Context' },
       { field: sponsorField, label: 'Program sponsor', test: v => !!(v?.value?.email || v?.email) },
-      { field: pmScopeField, label: 'PM scope', test: v => !!comboValue(v) },
-    ])) return
+    ]
+    if (pmScopeOptions.length > 0) {
+      requiredFields.push({ field: pmScopeField, label: 'PM scope', test: v => !!comboValue(v) })
+    }
+    if (focusFirstRequired(requiredFields)) return
 
     const uuid = generateStructuredId('PROG')
     submitBtn.isLoading = true
@@ -195,7 +198,7 @@ export default defineRoute(async (config) => {
   const shortSelects = new Container([
     createLabeledField('Umbrella Project', umbrellaPicker, false, getFieldHint('program', 'umbrellaProject')),
     createLabeledField('Program sponsor', sponsorPicker, true, getFieldHint('program', 'sponsor')),
-    createLabeledField('PM scope', new ComboBox(pmScopeField, pmScopeOptions, { allowFiltering: false, placeholder: 'Select PM scope' }), true, getFieldHint('program', 'pmScope')),
+    createLabeledField('PM scope', new ComboBox(pmScopeField, pmScopeOptions, { allowFiltering: false, placeholder: 'Select PM scope', isDisabled: pmScopeOptions.length === 0 }), pmScopeOptions.length > 0, pmScopeOptions.length === 0 ? getFieldHint('program', 'pmScopeNoScope') : getFieldHint('program', 'pmScope')),
     createMultiPersonPicker('Stakeholders', stakeholdersField, false, { description: getFieldHint('program', 'stakeholders') }),
   ], { class: 'app-create-fields-2up' })
 

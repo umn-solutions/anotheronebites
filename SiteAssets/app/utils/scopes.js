@@ -14,11 +14,46 @@ export async function loadScopes(siteApi) {
 
 /**
  * Derive a string[] of scope names for use as ComboBox dataset.
+ * Returns ALL active scopes regardless of membership.
+ * Use for admin-only screens and import validation.
  * @param {object[]} scopeItems - Items returned by loadScopes()
  * @returns {string[]}
  */
 export function getScopeOptions(scopeItems) {
   return scopeItems.map(s => s.Title)
+}
+
+/**
+ * Derive a string[] of scope names the current user may tag items with.
+ *
+ * - ADMIN: returns all active scope titles (same as getScopeOptions).
+ * - Everyone else: only active scopes whose Members array contains the user
+ *   (case-insensitive email comparison).
+ * - If currentValue is a non-empty title that is not in the result (e.g. an
+ *   existing item tagged with a scope the user no longer belongs to, or a
+ *   resumed draft), it is appended so the stored value stays visible and
+ *   selectable and is never silently dropped on save.
+ *
+ * @param {object[]} scopeItems - Items returned by loadScopes() (active scopes only)
+ * @param {string} userEmail
+ * @param {string|null} siteAccessLevel - 'ADMIN' | 'USER' | null
+ * @param {string} [currentValue=''] - Stored PMScope value on an existing item or draft
+ * @returns {string[]}
+ */
+export function getUserScopeOptions(scopeItems, userEmail, siteAccessLevel, currentValue = '') {
+  if (siteAccessLevel === 'ADMIN') {
+    return getScopeOptions(scopeItems)
+  }
+  const email = (userEmail || '').toLowerCase()
+  const userScopes = (scopeItems || []).filter(scope => {
+    const members = Array.isArray(scope.Members) ? scope.Members : []
+    return members.some(m => m && (m.email || '').toLowerCase() === email)
+  })
+  const titles = userScopes.map(s => s.Title)
+  if (currentValue && typeof currentValue === 'string' && !titles.includes(currentValue)) {
+    titles.push(currentValue)
+  }
+  return titles
 }
 
 /**

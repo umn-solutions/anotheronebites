@@ -7,7 +7,7 @@ import { createDeleteAction } from '../../../utils/delete-entity.js'
 import { createLabeledField, createFormSection, createFormRow, optionToUserIdentity, comboValue, resetPeoplePickerToStored } from '../../../utils/form-helpers.js'
 import { getFieldHint } from '../../../utils/field-descriptions.js'
 import { loadDefinitions } from '../../../utils/definitions.js'
-import { loadScopes, getScopeOptions } from '../../../utils/scopes.js'
+import { loadScopes, getUserScopeOptions } from '../../../utils/scopes.js'
 import { statusClass } from '../../../utils/project-card.js'
 import { fetchUserScopes, isScopeOrCreatorVisible, canValidateProposal, canEditOwnedItem } from '../../../utils/access-control.js'
 import { createNoAccessView } from '../../../utils/no-access-view.js'
@@ -102,7 +102,7 @@ export default defineRoute(async (config) => {
   const projectTypes = defs.get('ProjectTypes')
   const businessLines = defs.get('BusinessLines')
   const projectStatuses = defs.get('ProjectStatuses')
-  const pmScopeOptions = getScopeOptions(scopeItems)
+  const pmScopeOptions = getUserScopeOptions(scopeItems, userEmail, accessLevel, proposal.PMScope)
 
   // ---- FormFields ----
   const contextField = new FormField({ value: proposal.Context || '' })

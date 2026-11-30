@@ -13,7 +13,7 @@ import { getFieldHint } from '../../../utils/field-descriptions.js'
 import { buildTreeData } from '../../../utils/tree-viz.js'
 import { createUmbrellaViews } from '../../../utils/umbrella-views.js'
 import { styleAfterRender } from '../../../utils/dynamic-style.js'
-import { loadScopes, getScopeOptions } from '../../../utils/scopes.js'
+import { loadScopes, getUserScopeOptions } from '../../../utils/scopes.js'
 
 export default defineRoute(async (config) => {
   const siteApi = new SiteApi()
@@ -30,7 +30,6 @@ export default defineRoute(async (config) => {
     loadScopes(siteApi),
   ])
   const userScopes = deriveUserScopes(scopeItems, new CurrentUser().get('email'))
-  const pmScopeOptions = getScopeOptions(scopeItems)
 
   const user = new CurrentUser()
   const accessibleProjects = filterProjectsByAccess(allProjects, user.get('email'), user.accessLevel, delegations, userScopes)
@@ -50,6 +49,7 @@ export default defineRoute(async (config) => {
   }
 
   const canEditProgram = canEditOwnedItem(program, user.get('email'), user.accessLevel)
+  const pmScopeOptions = getUserScopeOptions(scopeItems, user.get('email'), user.accessLevel, program.PMScope)
 
   config.setRouteTitle(program.Title)
 

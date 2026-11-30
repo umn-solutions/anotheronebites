@@ -58,7 +58,7 @@ import {
 
 import { buildProjectPayload } from '../../../utils/project-payload-builder.js';
 import { loadDefinitions, getSubCategoryOptions } from '../../../utils/definitions.js';
-import { loadScopes, getScopeOptions, getP4PMemberOptions, isP4PMember, getDefaultUserScope } from '../../../utils/scopes.js';
+import { loadScopes, getUserScopeOptions, getP4PMemberOptions, isP4PMember, getDefaultUserScope } from '../../../utils/scopes.js';
 import { serializeProjectDraft, saveDraft, loadDraftById, attemptDraftDeletion as _attemptDraftDeletion } from '../../../utils/drafts.js';
 import { consumeQueryParam } from '../../../utils/query-params.js';
 import { getFieldHint } from '../../../utils/field-descriptions.js';
@@ -139,7 +139,7 @@ export default defineRoute(async (config) => {
 	const techPhases = defs.get('TechPhases');
 	const projectStatuses = defs.get('ProjectStatuses').filter(s => s !== PROJECT_STATUS_COMPLETED);
 	const businessLines = defs.get('BusinessLines');
-	const pmScopeOptions = getScopeOptions(scopeItems);
+	const pmScopeOptions = getUserScopeOptions(scopeItems, user.get('email'), user.accessLevel);
 
 	// A4: computed prefill values (mutate projectTypes/businessLines if needed)
 	const prefillProjectTypeValue = prefillProposal?.ProjectType || '';
@@ -774,13 +774,16 @@ export default defineRoute(async (config) => {
 						getFieldHint('project.governance', 'status'),
 					),
 					createLabeledField(
-						"PM Scope *",
+						pmScopeOptions.length > 0 ? "PM Scope *" : "PM Scope",
 						new ComboBox(pmScopeField, pmScopeOptions, {
 							allowFiltering: false,
 							placeholder: "Select PM Scope",
+							isDisabled: pmScopeOptions.length === 0,
 						}),
 						false,
-						getFieldHint('project.governance', 'pmScope'),
+						pmScopeOptions.length === 0
+							? getFieldHint('project.governance', 'pmScopeNoScope')
+							: getFieldHint('project.governance', 'pmScope'),
 					),
 				]),
 				createFormSection("People", [
@@ -942,8 +945,10 @@ export default defineRoute(async (config) => {
 	function validateStep3Fields() {
 		const checks = [
 			{ field: statusField, label: 'Status', test: v => !!comboValue(v) },
-			{ field: pmScopeField, label: 'PM scope', test: v => !!comboValue(v) },
 		];
+		if (pmScopeOptions.length > 0) {
+			checks.push({ field: pmScopeField, label: 'PM scope', test: v => !!comboValue(v) });
+		}
 		if (userType.value === 'Contributing') {
 			checks.unshift({ field: p4pPmField, label: 'P4P PM', test: v => !!comboValue(v) });
 		}
@@ -1106,7 +1111,7 @@ export default defineRoute(async (config) => {
 
 	function step3FieldsComplete() {
 		if (!comboValue(statusField.value)) return false
-		if (!comboValue(pmScopeField.value)) return false
+		if (pmScopeOptions.length > 0 && !comboValue(pmScopeField.value)) return false
 		if (userType.value === 'Contributing' && !comboValue(p4pPmField.value)) return false
 		return true
 	}

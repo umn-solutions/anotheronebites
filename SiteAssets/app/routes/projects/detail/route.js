@@ -4,7 +4,7 @@ import {
 import { LIST_PROJECTS, LIST_PROJECT_UPDATES, LIST_PROGRAMS, LIST_ALLOCATIONS, LIST_PROJECT_ACCESS, isProjectClosed } from '../../../utils/constants.js'
 import { createDeleteAction, splitUuids } from '../../../utils/delete-entity.js'
 import { loadDefinitions } from '../../../utils/definitions.js'
-import { loadScopes, getScopeOptions, getP4PMemberOptions } from '../../../utils/scopes.js'
+import { loadScopes, getUserScopeOptions, getP4PMemberOptions } from '../../../utils/scopes.js'
 import { createUpdatesTab } from '../utils/updates-tab.js'
 import { createReviewTab } from '../utils/review-tab.js'
 import { createOverviewTab } from '../utils/overview-tab.js'
@@ -111,7 +111,7 @@ export default defineRoute(async (config) => {
   const businessLines = defs.get('BusinessLines')
   const targetTypes = defs.get('TargetTypes')
   const targetValueTypes = defs.get('TargetValueTypes')
-  const pmScopeOptions = getScopeOptions(scopeItems)
+  const pmScopeOptions = getUserScopeOptions(scopeItems, user.get('email'), user.accessLevel, project.PMScope)
 
   // ------------------------------------------------------------------
   // Project Log (3a)
