@@ -198,133 +198,90 @@
   .app-home-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
-/* ---------- Result card ---------- */
+/* ---------- Result card ----------
+   Flat hairline card. The item kind (project green, program blue,
+   proposal grey) is a small square before the kind word, set through
+   --app-result-kind on the modifier class. Facts are plain text, no pills. */
 
-.app-result-card {
+.app-result-card.nofbiz__card {
+  margin: 0;
+  padding: var(--space-l) var(--space-l) var(--space-mNudge);
+  gap: var(--space-s);
+  place-items: stretch;
+  place-content: stretch;
   background: var(--app-bg-surface);
   border: var(--stroke-thin) solid var(--app-border);
-  border-radius: 8px;
-  padding: 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  box-shadow: var(--app-card-shadow);
+  border-radius: var(--app-card-radius);
+  box-shadow: none;
   cursor: pointer;
-  min-height: 168px;
   box-sizing: border-box;
-  transition: box-shadow 150ms cubic-bezier(.33, 0, .67, 1),
-              transform 150ms cubic-bezier(.33, 0, .67, 1);
+  text-align: left;
+  transition: border-color var(--app-transition-fast),
+              box-shadow var(--app-transition-fast);
 }
 
-.app-result-card:hover {
-  box-shadow: var(--app-card-shadow-hover);
-  transform: translateY(-1px);
+.app-result-card.nofbiz__card:hover {
+  border-color: var(--app-border-strong);
+  box-shadow: var(--app-card-shadow);
 }
 
-/* Status badge in the result card header must never shrink */
+.app-result-card--project  { --app-result-kind: var(--app-primary); }
+.app-result-card--program  { --app-result-kind: var(--app-accent-blue); }
+.app-result-card--proposal { --app-result-kind: var(--color-fg-tertiary); }
+
+/* Row 1: kind + umbrella on the left, status badge on the right */
+.app-result-card__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-m);
+  min-height: 22px;
+}
+
 .app-result-card__header .app-status-badge {
   flex-shrink: 0;
 }
 
-/* Kind-specific left border (colored identifier strip) */
-.app-result-card--project {
-  border-left: var(--stroke-thickest) solid var(--app-primary);
-}
-
-.app-result-card--program {
-  border-left: var(--stroke-thickest) solid var(--app-accent-blue);
-}
-
-.app-result-card--proposal {
-  border-left: var(--stroke-thickest) solid var(--app-border-strong);
-}
-
-/* Header row: title-stack left (flex: 1), status pill right (flex-shrink: 0) */
-.app-result-card__header {
+.app-result-card__lineage {
   display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 12px;
-  align-self: stretch;
-  text-align: left;
-}
-
-/* Left stack: umbrella overline + title, owns the available width */
-.app-result-card__title-stack {
-  flex: 1;
+  align-items: baseline;
+  gap: var(--space-xs);
   min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-/* Umbrella overline: muted, smaller than the title, single-line with ellipsis */
-.app-result-card__umbrella {
   font-size: var(--font-size-200);
   line-height: var(--line-height-200);
   color: var(--app-fg-muted);
-  display: block;
+}
+
+.app-result-card__kind {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sNudge);
+  flex-shrink: 0;
+  font-weight: var(--font-weight-semibold);
+  color: var(--app-fg);
+}
+
+.app-result-card__kind::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-sm);
+  background: var(--app-result-kind);
+}
+
+.app-result-card__umbrella {
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .app-result-card__title {
+  margin: var(--space-xs) 0 0;
   font-size: var(--font-size-400);
   line-height: 22px;
   font-weight: var(--font-weight-semibold);
   color: var(--app-fg);
-  margin: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* PM row: avatar initials + display name */
-.app-result-card__pm {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.app-result-card__avatar {
-  flex-shrink: 0;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background: var(--app-primary-light);
-  color: var(--app-primary-active);
-  font-size: var(--font-size-100);
-  font-weight: var(--font-weight-semibold);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.app-result-card__pm-name {
-  font-size: var(--font-size-200);
-  line-height: var(--line-height-200);
-  color: var(--app-fg-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  min-width: 0;
-}
-
-/* Thin horizontal divider between sections */
-.app-result-card__divider {
-  height: var(--stroke-thin);
-  background: var(--app-border);
-  flex-shrink: 0;
-}
-
-/* Description: 14px muted, 2-line clamp */
-.app-result-card__desc {
-  font-size: var(--font-size-300);
-  line-height: 20px;
-  color: var(--app-fg-muted);
-  margin: 0;
   overflow: hidden;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -332,57 +289,74 @@
   overflow-wrap: anywhere;
 }
 
-/* Footer row: flex row holding entry-type pill + project-type pill */
-.app-result-card__footer {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
+.app-result-card__desc {
+  margin: 0;
+  font-size: var(--font-size-300);
+  line-height: 20px;
+  color: var(--app-fg-muted);
   overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
 }
 
-/* Base pill shared by all footer pills */
-.app-result-card__pill {
-  display: inline-block;
-  padding: 2px var(--space-m);
-  border-radius: var(--radius-circular);
+/* Footer pinned to the bottom so footers line up across a grid row */
+.app-result-card__footer {
+  margin-top: auto;
+  padding-top: var(--space-m);
+  border-top: var(--stroke-thin) solid var(--app-border);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs) var(--space-l);
+  min-width: 0;
+  font-size: var(--font-size-200);
+  line-height: var(--line-height-200);
+  color: var(--app-fg-muted);
+}
+
+.app-result-card__owner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sNudge);
+  min-width: 0;
+}
+
+.app-cap-avatar.app-result-card__avatar {
+  width: 22px;
+  height: 22px;
   font-size: var(--font-size-100);
-  line-height: var(--line-height-100);
-  font-weight: var(--font-weight-semibold);
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
+}
+
+.app-result-card__owner-name {
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 100%;
 }
 
-/* Entry-type pill modifiers (match card left-border accent colors) */
-.app-result-card__pill--project {
-  background: var(--app-primary-light);
-  color: var(--app-primary-active);
+.app-result-card__facts {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.app-result-card__pill--program {
-  background: var(--app-status-proposal-bg);
-  color: var(--app-status-proposal-fg);
+.app-result-card__fact + .app-result-card__fact::before {
+  content: ", ";
 }
 
-.app-result-card__pill--proposal {
-  background: var(--app-bg-light);
-  color: var(--app-text-muted);
+.app-result-card__fact--confidential {
+  color: var(--app-status-stopped-fg);
+  font-weight: var(--font-weight-semibold);
 }
 
-/* Project-type pill (purple, distinct from every entry color) */
-.app-result-card__pill--type {
-  background: var(--app-status-pipeline-bg);
-  color: var(--app-status-pipeline-fg);
-}
-
-/* Scope pill (amber/orange, distinct from green/blue/gray/purple) */
-.app-result-card__pill--scope {
-  background: var(--app-status-on-hold-bg);
-  color: var(--app-status-on-hold-fg);
+/* The separator comma belongs to the fact span; keep it muted */
+.app-result-card__fact--confidential::before {
+  color: var(--app-fg-muted);
+  font-weight: var(--font-weight-regular);
 }
 
 /* ---------- Empty state (search query with no matches) ---------- */

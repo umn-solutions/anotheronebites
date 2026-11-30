@@ -4,7 +4,7 @@ import {
 	Container,
 	Router,
 } from "../libs/nofbiz/nofbiz.base.js";
-import { accessBadgeModifier, accessLevelLabel } from "./display-helpers.js";
+import { accessLevelLabel, initials } from "./display-helpers.js";
 
 export function statusClass(status) {
 	const key = (status || "").toLowerCase().replace(/\s+/g, "-");
@@ -12,63 +12,46 @@ export function statusClass(status) {
 }
 
 /**
- * Two-letter initials from a display name. "Alice Wong" -> "AW", "John" -> "J".
- */
-function initials(name) {
-	if (!name) return "?";
-	return name
-		.split(" ")
-		.filter(Boolean)
-		.slice(0, 2)
-		.map((w) => w[0].toUpperCase())
-		.join("");
-}
-
-/**
  * Shared card shell used by all three factories.
  *
  * Layout:
- *   Row 1  — left stack [umbrella overline (optional), title] + right: status badge (flex-shrink: 0)
- *   Row 2  — PM display name
- *   divider
- *   context — CSS-clamped, 2-line ellipsis
- *   divider
- *   Row 3  — colored pills: entry-type (always) + project-type (when non-empty) + scope (when non-empty)
+ *   Row 1  - kind marker + kind word ("Project"), optional "in <umbrella>", status badge on the right
+ *   Row 2  - title (2-line clamp)
+ *   Row 3  - context (2-line clamp)
+ *   Footer - hairline, then owner (neutral initials + name) left and plain-text facts right
+ *            (category, scope, access level; Confidential is tinted)
+ *
+ * The kind colour (project green, program blue, proposal grey) lives on the
+ * card modifier class as --app-result-kind and paints the small square
+ * before the kind word, so the colour always sits next to its label.
  *
  * @param {object} opts
  * @param {string}   opts.title
  * @param {string}   [opts.status]
  * @param {string}   [opts.pm]          PM or sponsor display name
  * @param {string}   [opts.description] Context text
- * @param {string}   [opts.type]        ProjectType / BusinessLine — shown as second pill when non-empty
- * @param {string}   opts.entryType     Entry category label shown in first pill ("Project" / "Program" / "Proposal")
- * @param {string}   opts.entryClass    CSS modifier for the entry pill (e.g. "app-result-card__pill--project")
- * @param {string}   [opts.umbrella]    Umbrella program/project name shown as overline above the title
- * @param {string}   [opts.pmScope]     PM scope name shown as scope pill when non-empty
- * @param {string}   [opts.accessLevel] Project access level pill (projects only; omit for programs/proposals)
- * @param {string}   extraClass         Additional CSS class on the card root
+ * @param {string}   [opts.type]        ProjectType / BusinessLine
+ * @param {string}   opts.kind          "Project" / "Program" / "Proposal"
+ * @param {string}   [opts.umbrella]    Umbrella program/project name
+ * @param {string}   [opts.pmScope]     PM scope name
+ * @param {string}   [opts.accessLevel] Project access level (projects only)
+ * @param {string}   kindClass          Card modifier (e.g. "app-result-card--project")
  * @param {Function} onClick
  */
-function createResultCard({ title, status, pm, description, type, entryType, entryClass, umbrella, pmScope, accessLevel }, extraClass, onClick) {
-	const pmName = pm || "";
-
-	// Left stack: optional umbrella overline above the title
-	const titleStackChildren = [];
-	if (umbrella) {
-		titleStackChildren.push(
-			new Text(umbrella, { type: "span", class: "app-result-card__umbrella" }),
-		);
-	}
-	titleStackChildren.push(
-		new Text(title, { type: "h3", class: "app-result-card__title" }),
+function createResultCard({ title, status, pm, description, type, kind, umbrella, pmScope, accessLevel }, kindClass, onClick) {
+	const lineage = new Container(
+		[
+			new Text(kind, { type: "span", class: "app-result-card__kind" }),
+			umbrella
+				? new Text(`in ${umbrella}`, { type: "span", class: "app-result-card__umbrella" })
+				: null,
+		].filter(Boolean),
+		{ class: "app-result-card__lineage" },
 	);
-	const titleStack = new Container(titleStackChildren, {
-		class: "app-result-card__title-stack",
-	});
 
 	const headerRow = new Container(
 		[
-			titleStack,
+			lineage,
 			status
 				? new Text(status, { type: "span", class: statusClass(status) })
 				: null,
@@ -76,54 +59,39 @@ function createResultCard({ title, status, pm, description, type, entryType, ent
 		{ class: "app-result-card__header" },
 	);
 
-	const pmRow = new Container(
-		pmName
-			? [
-				new Text(initials(pmName), { type: "span", class: "app-result-card__avatar" }),
-				new Text(pmName, { type: "span", class: "app-result-card__pm-name" }),
-			]
-			: [],
-		{ class: "app-result-card__pm" },
-	);
-
-	const divider1 = new Container([], { class: "app-result-card__divider" });
+	const titleText = new Text(title, { type: "h3", class: "app-result-card__title" });
 
 	const descRow = new Text(description || "", {
 		type: "p",
 		class: "app-result-card__desc",
 	});
 
-	const divider2 = new Container([], { class: "app-result-card__divider" });
+	const owner = new Container(
+		pm
+			? [
+				new Text(initials(pm), { type: "span", class: "app-cap-avatar app-result-card__avatar" }),
+				new Text(pm, { type: "span", class: "app-result-card__owner-name" }),
+			]
+			: [],
+		{ class: "app-result-card__owner" },
+	);
 
-	// Footer pills: entry-type (always) + project-type (when non-empty) + scope (when non-empty)
-	const footerChildren = [
-		new Text(entryType, { type: "span", class: "app-result-card__pill " + entryClass }),
-	];
-	if (type) {
-		footerChildren.push(
-			new Text(type, { type: "span", class: "app-result-card__pill app-result-card__pill--type" }),
-		);
-	}
-	if (pmScope) {
-		footerChildren.push(
-			new Text(pmScope, { type: "span", class: "app-result-card__pill app-result-card__pill--scope" }),
-		);
-	}
+	const facts = [type, pmScope]
+		.filter(Boolean)
+		.map((value) => new Text(value, { type: "span", class: "app-result-card__fact" }));
 	if (accessLevel) {
-		footerChildren.push(
-			new Text(accessLevelLabel(accessLevel), {
-				type: "span",
-				class: `app-result-card__pill ${accessBadgeModifier(accessLevel)}`,
-			}),
-		);
+		const modifier = accessLevel === "Confidential" ? " app-result-card__fact--confidential" : "";
+		facts.push(new Text(accessLevelLabel(accessLevel), { type: "span", class: `app-result-card__fact${modifier}` }));
 	}
-	const footerRow = new Container(footerChildren, {
-		class: "app-result-card__footer",
-	});
+
+	const footerRow = new Container(
+		[owner, new Container(facts, { class: "app-result-card__facts" })],
+		{ class: "app-result-card__footer" },
+	);
 
 	const card = new Card(
-		[headerRow, pmRow, divider1, descRow, divider2, footerRow],
-		{ class: `app-result-card${extraClass ? " " + extraClass : ""}` },
+		[headerRow, titleText, descRow, footerRow],
+		{ class: `app-result-card ${kindClass}` },
 	);
 
 	card.setEventHandler("click", onClick);
@@ -158,8 +126,7 @@ export function createProjectCard(project) {
 			pm: extractDisplayName(project.ProjectManager),
 			description: project.Context,
 			type: project.ProjectType || "",
-			entryType: "Project",
-			entryClass: "app-result-card__pill--project",
+			kind: "Project",
 			umbrella: project.UmbrellaProgram || "",
 			pmScope: project.PMScope || "",
 			// Always show access level on project cards; treat missing as NoRestriction
@@ -178,8 +145,7 @@ export function createProgramCard(program) {
 			pm: extractDisplayName(program.ProgramSponsor),
 			description: program.Context,
 			type: "",
-			entryType: "Program",
-			entryClass: "app-result-card__pill--program",
+			kind: "Program",
 			umbrella: program.UmbrellaProgram || "",
 			pmScope: program.PMScope || "",
 		},
@@ -196,8 +162,7 @@ export function createProposalCard(proposal) {
 			pm: extractDisplayName(proposal.Sponsor),
 			description: proposal.Context,
 			type: proposal.ProjectType || proposal.BusinessLine || "",
-			entryType: "Proposal",
-			entryClass: "app-result-card__pill--proposal",
+			kind: "Proposal",
 			umbrella: "",
 			pmScope: proposal.PMScope || "",
 		},
