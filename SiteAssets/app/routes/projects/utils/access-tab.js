@@ -5,6 +5,7 @@ import {
 import { ACCESS_LEVELS, ACCESS_TYPES, LIST_PROJECT_ACCESS, LIST_PROJECTS } from '../../../utils/constants.js'
 import { canPerformAction } from '../../../utils/access-control.js'
 import { createLabeledField, createFormSection, createFormRow, comboValue } from '../../../utils/form-helpers.js'
+import { getFieldHint } from '../../../utils/field-descriptions.js'
 
 /**
  * Returns the two-letter initials for a display name or email string.
@@ -332,7 +333,7 @@ export function createAccessTab({ project, siteApi, uuid, effectiveRole, delegat
           createLabeledField('Person', personPicker)
         ], { class: 'app-grant-access__person' }),
         new Container([
-          createLabeledField('Access type', accessTypeCombo)
+          createLabeledField('Access type', accessTypeCombo, false, getFieldHint('project.access', 'accessType'))
         ], { class: 'app-grant-access__type' }),
         grantBtn
       ], { class: 'app-grant-access__row' })

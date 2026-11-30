@@ -26,7 +26,7 @@
  *
  * Title for detail routes: config.setRouteTitle() updates document.title, which
  * the header reads after the NavigationEvent fires (route is fully rendered by
- * then). Strip the page-title suffix (e.g. " | Management Platform") to get the
+ * then). Strip the page-title suffix (e.g. " | Pivot") to get the
  * record name for the last breadcrumb crumb.
  *
  * Lifecycle: the NavigationEvent listener is registered once in index.js and
@@ -53,6 +53,7 @@ const SECTION_LABELS = {
   'programs': 'Programs',
   'proposals': 'Proposals',
   'admin': 'Admin',
+  'drafts': 'My Drafts',
 }
 
 // null = dynamic crumb read from document.title after route renders
@@ -64,6 +65,7 @@ const CRUMB_LABELS = {
   'proposals/new': 'New proposal',
   'proposals/detail': null,
   'admin': 'Admin Area',
+  'drafts': 'My Drafts',
 }
 
 function parseRoute(to) {
@@ -155,6 +157,7 @@ function rightActionsHTML(isHome, user) {
       : ''
     return `
       ${adminBtn}
+      <button class="app-header__btn app-btn-secondary nofbiz__button" data-nav="drafts">My Drafts</button>
       <div class="app-header__create">
         <button class="app-header__btn app-btn-primary nofbiz__button" data-nav-create aria-haspopup="true" aria-expanded="false">Create&hellip;</button>
         <div class="app-header__create-menu" role="menu">

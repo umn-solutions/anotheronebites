@@ -10,16 +10,19 @@ const KNOWN_CATEGORIES = [
   'BusinessLines', 'TargetTypes', 'TargetValueTypes',
 ]
 
-export async function loadDefinitions(siteApi) {
-  const items = await siteApi.list(LIST_DEFINITIONS).getItems()
+/**
+ * Build the definitions Map from already-fetched list items.
+ * Shared by loadDefinitions() and callers that already have the raw items.
+ *
+ * @param {object[]} items - Raw Definitions list items
+ * @returns {Map<string, string[]> & { subCategoryMap: Map<string, string[]> }}
+ */
+export function buildDefsFromItems(items) {
   const map = new Map()
-  // Sub-category map: parent category value -> active sub-category values[]
-  // Built from rows with Title='SubCategories' and a non-empty ParentValue field.
   const subCategoryMap = new Map()
 
   for (const item of items) {
     if (item.Title === 'SubCategories') {
-      // Sub categories are keyed by ParentValue, not by Title
       const parent = item.ParentValue || ''
       if (!parent) continue
       if (!subCategoryMap.has(parent)) subCategoryMap.set(parent, [])
@@ -32,15 +35,16 @@ export async function loadDefinitions(siteApi) {
     if (!map.has(item.Title)) map.set(item.Title, [])
     map.get(item.Title).push(item.Value)
   }
-  // Guarantee every known category resolves to an array (never undefined), so
-  // ComboBoxes bound to an empty category render an empty, selectable dataset.
   for (const category of KNOWN_CATEGORIES) {
     if (!map.has(category)) map.set(category, [])
   }
-  // Attach subCategoryMap as a property of the returned Map so callers can
-  // access sub category options without a second list fetch.
   map.subCategoryMap = subCategoryMap
   return map
+}
+
+export async function loadDefinitions(siteApi) {
+  const items = await siteApi.list(LIST_DEFINITIONS).getItems()
+  return buildDefsFromItems(items)
 }
 
 /**

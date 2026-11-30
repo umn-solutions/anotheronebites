@@ -1,17 +1,20 @@
 import {
-  View, Container, Text, TextInput, DateInput, ComboBox, PeoplePicker, FormField, Button, Toast
+  View, Container, Text, TextInput, DateInput, ComboBox, CheckBox, PeoplePicker, FormField, Button, Toast, Router
 } from '../../../libs/nofbiz/nofbiz.base.js'
-import { GDPR_CLASSIFICATIONS, TARGET_SCOPES, LIST_ALLOCATIONS, LIST_PROJECTS, PROJECT_STATUS_COMPLETED } from '../../../utils/constants.js'
-import { canPerformAction } from '../../../utils/access-control.js'
+import { GDPR_CLASSIFICATIONS, TARGET_SCOPES, LIST_ALLOCATIONS, LIST_PROJECTS, PROJECT_STATUS_COMPLETED, PROJECT_ROLES } from '../../../utils/constants.js'
+import { canPerformAction, canChangeProjectRole } from '../../../utils/access-control.js'
 import {
   createLabeledField, createFormSection, createFormRow,
   createMultiPersonPicker, createGroupMemberPicker, createMultiTargetValuePicker,
-  comboValue, optionToUserIdentity, buildSubCategoryChildren, bindSubCategoryToCategory,
-  resetComboToStored, resetPeoplePickerToStored, toIdentityList
+  comboValue, optionToUserIdentity, userIdentityToOption, buildSubCategoryChildren, bindSubCategoryToCategory,
+  resetComboToStored, resetPeoplePickerToStored, toIdentityList,
+  createGdprDescriptionBlock,
 } from '../../../utils/form-helpers.js'
 import { getSubCategoryOptions } from '../../../utils/definitions.js'
+import { toImpactList, serializeImpacts, generateImpactId } from '../../../utils/impacts.js'
+import { getFieldHint } from '../../../utils/field-descriptions.js'
 
-export function createEditTab({ project, umbrellaCtx, umbrellaCurrent, createUmbrellaPicker, seedUmbrellaCurrent, resolveUmbrellaOption = null, projectTypes, techProjects, techPhases, projectStatuses, businessLines, targetTypes, targetValueTypes, effectiveRole, siteApi, pmMemberOptions, allocations, pmScopeOptions = [], deleteButton = null, subCategoryMap = null, isClosed = false, onProjectSaved = null }) {
+export function createEditTab({ project, umbrellaCtx, umbrellaCurrent, createUmbrellaPicker, seedUmbrellaCurrent, resolveUmbrellaOption = null, projectTypes, techProjects, techPhases, projectStatuses, businessLines, targetTypes, targetValueTypes, effectiveRole, siteApi, pmMemberOptions, allocations, pmScopeOptions = [], deleteButton = null, subCategoryMap = null, isClosed = false, onProjectSaved = null, userEmail = '', siteAccessLevel = null }) {
 
   const canEdit = canPerformAction(effectiveRole, 'edit')
 
@@ -46,8 +49,8 @@ export function createEditTab({ project, umbrellaCtx, umbrellaCurrent, createUmb
   // subscriber fires (e.g. during discard) so the new instances pre-check correctly.
   function buildTechFields() {
     return [
-      createLabeledField('Tech Project', new ComboBox(techProjectField, techProjects, { allowFiltering: true, isDisabled: isClosed })),
-      createLabeledField('Tech Phase', new ComboBox(techPhaseField, techPhases, { allowFiltering: false, isDisabled: isClosed })),
+      createLabeledField('Tech Project', new ComboBox(techProjectField, techProjects, { allowFiltering: true, isDisabled: isClosed }), false, getFieldHint('project.charter', 'techProject')),
+      createLabeledField('Tech Phase', new ComboBox(techPhaseField, techPhases, { allowFiltering: false, isDisabled: isClosed }), false, getFieldHint('project.charter', 'techPhase')),
     ]
   }
 
@@ -101,26 +104,36 @@ export function createEditTab({ project, umbrellaCtx, umbrellaCurrent, createUmb
   // Extract combo instances so discard can call resetComboToStored on each one.
   const gdprCombo = new ComboBox(gdprField, GDPR_CLASSIFICATIONS, { allowFiltering: false, isDisabled: isClosed })
 
+  // Role field — declared before charterSection so roleCombo is in scope when the
+  // section is constructed. p4pPmContainer/subscriber follow in the governance block.
+  const roleField = new FormField({ value: project.Role || '' })
+  const canChangeRole = !isClosed && canChangeProjectRole(project, userEmail, siteAccessLevel)
+  const roleCombo = new ComboBox(roleField, PROJECT_ROLES, { allowFiltering: false, isDisabled: isClosed || !canChangeRole })
+
   const charterSection = createFormSection('Charter', [
     new Container([
       new Text('* required', { type: 'span', class: 'app-section-meta' })
     ], { class: 'app-section-header-meta' }),
     createFormRow([
-      createLabeledField('Project Name', new TextInput(projectNameField, { isDisabled: isClosed }), true),
-      createLabeledField('Project Manager', pmPicker)
+      createLabeledField('Project Name', new TextInput(projectNameField, { isDisabled: isClosed }), true, getFieldHint('project.charter', 'projectName')),
+      createLabeledField('Project Manager', pmPicker, false, getFieldHint('project.charter', 'projectManager'))
     ]),
-    createLabeledField('Context', new TextInput(contextField, { isDisabled: isClosed })),
-    createLabeledField('Objectives', new TextInput(objectivesField, { isDisabled: isClosed })),
+    // Role: Leading/Contributing. Editable only by ADMIN, designated PM, creator, or P4P PM.
+    // All canEdit users see the field; non-privileged users see it disabled (read-only appearance).
+    createLabeledField('Role', roleCombo, false, getFieldHint('project.charter', 'role')),
+    createLabeledField('Context', new TextInput(contextField, { isDisabled: isClosed }), false, getFieldHint('project.charter', 'context')),
+    createLabeledField('Objectives', new TextInput(objectivesField, { isDisabled: isClosed }), false, getFieldHint('project.charter', 'objectives')),
     createFormRow([
-      createLabeledField('Category', projectTypeCombo),
-      createLabeledField('GDPR Classification', gdprCombo)
+      createLabeledField('Category', projectTypeCombo, false, getFieldHint('project.charter', 'category')),
+      createLabeledField('GDPR Classification', gdprCombo, false, getFieldHint('project.charter', 'gdprClassification'))
     ]),
+    createGdprDescriptionBlock(gdprField),
     subCategoryContainer,
     createFormRow([
-      createLabeledField('Start Date', new DateInput(startDateField, { format: 'yyyy-mm-dd', isDisabled: isClosed })),
-      createLabeledField('Expected End Date', endDateInput)
+      createLabeledField('Start Date', new DateInput(startDateField, { format: 'yyyy-mm-dd', isDisabled: isClosed }), false, getFieldHint('project.charter', 'startDate')),
+      createLabeledField('Expected End Date', endDateInput, false, getFieldHint('project.charter', 'expectedEndDate'))
     ]),
-    createLabeledField('Umbrella Project', umbrellaPicker),
+    createLabeledField('Umbrella Project', umbrellaPicker, false, getFieldHint('project.charter', 'umbrellaProject')),
     techFieldsContainer
   ])
 
@@ -139,16 +152,56 @@ export function createEditTab({ project, umbrellaCtx, umbrellaCurrent, createUmb
 
   // A1: P4P PM field — single-select ComboBox, Contributing projects only.
   // The field is always constructed so dirty-tracking and discard can reference it;
-  // it is only shown in the UI when project.Role === 'Contributing'.
+  // the UI container is toggled via roleField subscriber.
   const p4pPmField = new FormField({ value: '' })
   if (project.P4PPM && typeof project.P4PPM === 'object' && project.P4PPM.email) {
     const storedOpt = pmMemberOptions.find(opt => (opt.value?.email || '').toLowerCase() === project.P4PPM.email.toLowerCase())
     p4pPmField.value = storedOpt || { label: project.P4PPM.displayName || project.P4PPM.email, value: project.P4PPM }
   }
-  const p4pPmCombo = new ComboBox(p4pPmField, pmMemberOptions, {
-    allowFiltering: true,
-    placeholder: 'Select P4P PM',
-    isDisabled: isClosed,
+
+  // Create a fresh ComboBox instance each time the p4pPm row mounts (same pattern as
+  // buildTechFields so SPARC lifecycle handles render/remove without stale references).
+  function buildP4pPmChildren() {
+    return [createLabeledField('P4P PM', new ComboBox(p4pPmField, pmMemberOptions, {
+      allowFiltering: true,
+      placeholder: 'Select P4P PM',
+      isDisabled: isClosed,
+    }), false, getFieldHint('project.governance', 'p4pPm'))]
+  }
+
+  // p4pPmContainer: shown when role is Contributing, empty when Leading.
+  // Subscriber fires on initial ComboBox render and on every user change.
+  const p4pPmContainer = new Container(
+    project.Role === 'Contributing' ? buildP4pPmChildren() : []
+  )
+
+  // SPOC field — Contributing only, AD-wide PeoplePicker, optional.
+  // Uses userIdentityToOption to pre-populate the field value; buildSpocChildren
+  // creates a fresh PeoplePicker each mount and calls resetPeoplePickerToStored
+  // so the picker display reflects the current field value.
+  const spocField = new FormField({ value: userIdentityToOption(project.SPOC || null) || '' })
+
+  function buildSpocChildren() {
+    const freshPicker = new PeoplePicker(spocField, {
+      placeholder: 'Search for SPOC',
+      isDisabled: isClosed,
+    })
+    const storedIdentity = spocField.value?.value || (spocField.value?.email ? spocField.value : null)
+    if (storedIdentity?.email) {
+      resetPeoplePickerToStored(freshPicker, spocField, storedIdentity)
+    }
+    return [
+      createLabeledField('SPOC', freshPicker, false, getFieldHint('project.governance', 'spoc')),
+    ]
+  }
+
+  const spocContainer = new Container(
+    project.Role === 'Contributing' ? buildSpocChildren() : []
+  )
+
+  roleField.subscribe((val) => {
+    p4pPmContainer.children = comboValue(val) === 'Contributing' ? buildP4pPmChildren() : []
+    spocContainer.children = comboValue(val) === 'Contributing' ? buildSpocChildren() : []
   })
 
   const businessLineCombo = new ComboBox(businessLineField, businessLines, { allowFiltering: true, allowCreate: true, isDisabled: isClosed })
@@ -158,48 +211,199 @@ export function createEditTab({ project, umbrellaCtx, umbrellaCurrent, createUmb
   const governancePeopleRows = [
     createFormRow([
       // A2: multi-person sponsor picker
-      createMultiPersonPicker('Sponsors', sponsorsField, false, { disabled: isClosed }),
-      createMultiPersonPicker('Stakeholders', stakeholdersField, false, { disabled: isClosed })
+      createMultiPersonPicker('Sponsors', sponsorsField, false, { disabled: isClosed, description: getFieldHint('project.governance', 'sponsors') }),
+      createMultiPersonPicker('Stakeholders', stakeholdersField, false, { disabled: isClosed, description: getFieldHint('project.governance', 'stakeholders') })
     ]),
     createFormRow([
-      createGroupMemberPicker('PM Members', pmMembersField, pmMemberOptions, false, { disabled: isClosed }),
-      createLabeledField('Status', statusCombo)
+      createGroupMemberPicker('PM Members', pmMembersField, pmMemberOptions, false, { disabled: isClosed, description: getFieldHint('project.governance', 'pmMembers') }),
+      createLabeledField('Status', statusCombo, false, getFieldHint('project.governance', 'status'))
     ]),
+    // A1: P4P PM row — dynamic: shown when role is Contributing, hidden when Leading
+    p4pPmContainer,
+    // SPOC row — Contributing only
+    spocContainer,
   ]
-
-  // A1: P4P PM row — only for Contributing projects
-  if (project.Role === 'Contributing') {
-    governancePeopleRows.push(createLabeledField('P4P PM', p4pPmCombo))
-  }
 
   const governanceSection = createFormSection('Governance', [
     createFormRow([
-      createLabeledField('Business Line', businessLineCombo),
-      createLabeledField('Product', new TextInput(productField, { isDisabled: isClosed }))
+      createLabeledField('Business Line', businessLineCombo, false, getFieldHint('project.governance', 'businessLine')),
+      createLabeledField('Product', new TextInput(productField, { isDisabled: isClosed }), false, getFieldHint('project.governance', 'product'))
     ]),
     ...governancePeopleRows,
     createFormRow([
-      createLabeledField('PM Scope', pmScopeCombo),
+      createLabeledField('PM Scope', pmScopeCombo, false, getFieldHint('project.governance', 'pmScope')),
     ])
   ])
 
   // -------------------------------------------------------------------
-  // Impact fields
+  // Impact fields (A5: multi-impact)
   // -------------------------------------------------------------------
 
-  const targetTypeField = new FormField({ value: project.TargetType || '' })
-  const targetValuesField = new FormField({ value: project.TargetValues || [] })
-  const targetScopeField = new FormField({ value: project.TargetScope || '' })
+  // Defined here (outer scope) so subscriber closures in ensureImpactFields can
+  // capture the variable reference. Assigned in the if (!isClosed) dirty tracking
+  // block below (after updateStickyBar is defined). No-op until then; closed
+  // projects never trigger subscribers so the no-op default is never called.
+  let markImpactDirty = () => {}
 
-  const targetTypeCombo = new ComboBox(targetTypeField, targetTypes, { allowFiltering: false, isDisabled: isClosed })
-  const targetScopeCombo = new ComboBox(targetScopeField, TARGET_SCOPES, { allowFiltering: true, isDisabled: isClosed })
+  // Map<id, fields> stores per-impact FormFields across container rebuilds.
+  // Cleared and recreated on discard; disposed individually on Remove.
+  const impactFieldsMap = new Map()
+
+  // List tracking impact order and initial data for each block.
+  // Mutable: entries added on "Add impact", removed on "Remove", reset on discard.
+  let impactIdList = toImpactList(project).map(imp => Object.assign({}, imp))
+
+  /**
+   * Dispose FormFields for one impact and remove it from the map.
+   * @param {string} id
+   */
+  function disposeImpactFieldsById(id) {
+    const fields = impactFieldsMap.get(id)
+    if (!fields) return
+    Object.values(fields).forEach(f => f.dispose())
+    impactFieldsMap.delete(id)
+  }
+
+  /**
+   * Get or create FormFields for one impact block.
+   * On first call: creates 6 FormFields and wires dirty-tracking subscribers.
+   * On subsequent calls: returns cached fields (fields survive container rebuilds).
+   * @param {string} id
+   * @param {object} initialImpact - Impact data to seed field values on first creation
+   * @returns {{ targetTypeField, targetScopeField, targetValuesField, achievedValueField, achievedDateField, validatedField }}
+   */
+  function ensureImpactFields(id, initialImpact) {
+    if (impactFieldsMap.has(id)) return impactFieldsMap.get(id)
+
+    const fields = {
+      targetTypeField: new FormField({ value: initialImpact.targetType || '' }),
+      targetScopeField: new FormField({ value: initialImpact.targetScope || '' }),
+      targetValuesField: new FormField({ value: Array.isArray(initialImpact.targetValues) ? [...initialImpact.targetValues] : [] }),
+      achievedValueField: new FormField({ value: initialImpact.achievedValue || '' }),
+      achievedDateField: new FormField({ value: initialImpact.achievedDate || '' }),
+      validatedField: new FormField({ value: initialImpact.validated === true }),
+    }
+
+    if (!isClosed) {
+      // Guard against ComboBox re-firing on initial render by comparing to stored value.
+      const storedType = initialImpact.targetType || ''
+      const storedScope = initialImpact.targetScope || ''
+      const storedAchieved = initialImpact.achievedValue || ''
+      const storedDate = initialImpact.achievedDate || ''
+      const storedValidated = initialImpact.validated === true
+
+      fields.targetTypeField.subscribe((val) => {
+        if (comboValue(val) !== storedType) markImpactDirty()
+      })
+      fields.targetScopeField.subscribe((val) => {
+        if (comboValue(val) !== storedScope) markImpactDirty()
+      })
+      // Array field: always mark dirty on any change
+      fields.targetValuesField.subscribe(() => markImpactDirty())
+      fields.achievedValueField.subscribe((val) => {
+        if ((val || '') !== storedAchieved) markImpactDirty()
+      })
+      fields.achievedDateField.subscribe((val) => {
+        if ((val || '') !== storedDate) markImpactDirty()
+      })
+      fields.validatedField.subscribe((val) => {
+        if ((val === true) !== storedValidated) markImpactDirty()
+      })
+    }
+
+    impactFieldsMap.set(id, fields)
+    return fields
+  }
+
+  /**
+   * Build the SPARC Container for one impact block.
+   * Creates fresh ComboBox/DateInput/CheckBox instances per call (same pattern as
+   * buildTechFields: avoids calling .dataset on unmounted components).
+   * @param {string} id
+   * @param {object} initialImpact - Passed to ensureImpactFields on first access
+   * @param {number} index - 1-based display number
+   * @returns {Container}
+   */
+  function buildImpactBlock(id, initialImpact, index) {
+    const fields = ensureImpactFields(id, initialImpact)
+
+    const removeBtn = isClosed ? null : new Button('Remove', {
+      variant: 'text',
+      class: 'app-impact-block__remove',
+      onClickHandler: () => {
+        disposeImpactFieldsById(id)
+        impactIdList = impactIdList.filter(item => item.id !== id)
+        rebuildImpactsContainer()
+        markImpactDirty()
+      },
+    })
+
+    return new Container([
+      new Container([
+        new Text('Impact ' + index, { type: 'h3', class: 'app-impact-block__heading' }),
+        ...(removeBtn ? [removeBtn] : []),
+      ], { class: 'app-impact-block__header' }),
+      createFormRow([
+        createLabeledField('Target Type', new ComboBox(fields.targetTypeField, targetTypes, { allowFiltering: false, isDisabled: isClosed }), false, getFieldHint('project.impact', 'targetType')),
+        createLabeledField('Target Scope', new ComboBox(fields.targetScopeField, TARGET_SCOPES, { allowFiltering: true, isDisabled: isClosed }), false, getFieldHint('project.impact', 'targetScope')),
+      ]),
+      createMultiTargetValuePicker('Target Values', fields.targetValuesField, targetValueTypes, { disabled: isClosed, description: getFieldHint('project.impact', 'targetValues') }),
+      createFormRow([
+        createLabeledField('Achieved Value', new TextInput(fields.achievedValueField, { placeholder: 'e.g. 420000', isDisabled: isClosed }), false, getFieldHint('project.impact', 'achievedValue')),
+        createLabeledField('Achieved Date', new DateInput(fields.achievedDateField, { isDisabled: isClosed, format: 'yyyy-mm-dd' }), false, getFieldHint('project.impact', 'achievedDate')),
+      ]),
+      createLabeledField('Validated', new CheckBox(fields.validatedField, { label: 'Mark as validated', isDisabled: isClosed }), false, getFieldHint('project.impact', 'validated')),
+    ], { class: 'app-impact-block' })
+  }
+
+  /**
+   * Serialize current field values for all impacts.
+   * Called by saveImpact before writing to SharePoint.
+   * @returns {Array<object>}
+   */
+  function getCurrentImpacts() {
+    return impactIdList.map(item => {
+      const fields = impactFieldsMap.get(item.id)
+      if (!fields) return item
+      return {
+        id: item.id,
+        targetType: comboValue(fields.targetTypeField.value),
+        targetScope: comboValue(fields.targetScopeField.value),
+        targetValues: Array.isArray(fields.targetValuesField.value) ? fields.targetValuesField.value : [],
+        achievedValue: fields.achievedValueField.value || '',
+        achievedDate: fields.achievedDateField.value || '',
+        validated: fields.validatedField.value === true,
+      }
+    })
+  }
+
+  const addImpactBtn = isClosed ? null : new Button('Add impact', {
+    variant: 'secondary',
+    class: 'app-impact-add-btn',
+    onClickHandler: () => {
+      const id = generateImpactId()
+      impactIdList = [...impactIdList, { id, targetType: '', targetScope: '', targetValues: [], achievedValue: '', achievedDate: '', validated: false }]
+      rebuildImpactsContainer()
+      markImpactDirty()
+    },
+  })
+
+  // Initial children built at construction time before the container is mounted.
+  // rebuildImpactsContainer() is only called post-mount (Add/Remove actions).
+  const impactsListContainer = new Container(
+    impactIdList.map((item, i) => buildImpactBlock(item.id, item, i + 1)),
+    { class: 'app-impacts-list' }
+  )
+
+  function rebuildImpactsContainer() {
+    if (!impactsListContainer.isAlive) return
+    impactsListContainer.children = impactIdList.map((item, i) => buildImpactBlock(item.id, item, i + 1))
+  }
 
   const impactSection = createFormSection('Project Impact', [
-    createFormRow([
-      createLabeledField('Target Type', targetTypeCombo),
-      createLabeledField('Target Scope', targetScopeCombo)
-    ]),
-    createMultiTargetValuePicker('Target Values', targetValuesField, targetValueTypes, { disabled: isClosed })
+    new Text(getFieldHint('project.impact', 'sectionHint'), { type: 'p', class: 'app-field-hint' }),
+    impactsListContainer,
+    ...(addImpactBtn ? [addImpactBtn] : []),
   ])
 
   // -------------------------------------------------------------------
@@ -277,7 +481,7 @@ export function createEditTab({ project, umbrellaCtx, umbrellaCurrent, createUmb
 
     const markCharteryDirty = () => { isCharteryDirty = true; updateStickyBar() }
     const markGovernanceDirty = () => { isGovernanceDirty = true; updateStickyBar() }
-    const markImpactDirty = () => { isImpactDirty = true; updateStickyBar() }
+    markImpactDirty = () => { isImpactDirty = true; updateStickyBar() }
 
     // Charter fields
     watchField(projectNameField, () => project.Title, markCharteryDirty)
@@ -293,6 +497,11 @@ export function createEditTab({ project, umbrellaCtx, umbrellaCurrent, createUmb
     watchField(techPhaseField, () => project.TechPhase, markCharteryDirty)
     watchPickerField(projectManagerField, () => project.ProjectManagerEmail,
       (v) => { pmPickerTouched = v }, markCharteryDirty)
+    // Role: when role changes, also force governance dirty so saveGovernance clears or sets P4PPM
+    watchField(roleField, () => project.Role, () => {
+      markCharteryDirty()
+      markGovernanceDirty()
+    })
 
     // Governance fields
     watchField(businessLineField, () => project.BusinessLine, markGovernanceDirty)
@@ -303,20 +512,23 @@ export function createEditTab({ project, umbrellaCtx, umbrellaCurrent, createUmb
     sponsorsField.subscribe(() => markGovernanceDirty())
     stakeholdersField.subscribe(() => markGovernanceDirty())
     pmMembersField.subscribe(() => markGovernanceDirty())
-    // A1: P4P PM dirty tracking for Contributing projects
-    if (project.Role === 'Contributing') {
-      p4pPmField.subscribe((val) => {
-        const newEmail = (val?.value?.email || val?.email || '').toLowerCase()
-        const storedEmail = (project.P4PPMEmail || '').toLowerCase()
-        if (newEmail === storedEmail) return
-        markGovernanceDirty()
-      })
-    }
+    // A1: P4P PM dirty tracking — always subscribe; saveGovernance reads current role to decide
+    p4pPmField.subscribe((val) => {
+      const newEmail = (val?.value?.email || val?.email || '').toLowerCase()
+      const storedEmail = (project.P4PPMEmail || '').toLowerCase()
+      if (newEmail === storedEmail) return
+      markGovernanceDirty()
+    })
+    // SPOC dirty tracking — Contributing only; saveGovernance writes unconditionally based on role
+    spocField.subscribe((val) => {
+      const newEmail = (val?.value?.email || val?.email || '').toLowerCase()
+      const storedEmail = (project.SPOCEmail || '').toLowerCase()
+      if (newEmail === storedEmail) return
+      markGovernanceDirty()
+    })
 
-    // Impact fields
-    watchField(targetTypeField, () => project.TargetType, markImpactDirty)
-    watchField(targetScopeField, () => project.TargetScope, markImpactDirty)
-    targetValuesField.subscribe(() => markImpactDirty())
+    // Impact fields: dirty tracking is wired inside ensureImpactFields per block.
+    // No top-level subscriptions needed -- adds and removes also call markImpactDirty().
   }
 
   // -------------------------------------------------------------------
@@ -364,6 +576,7 @@ export function createEditTab({ project, umbrellaCtx, umbrellaCurrent, createUmb
       LinkedPrograms: umbrellaField.value?.value || '',
       TechProject: comboValue(techProjectField.value),
       TechPhase: comboValue(techPhaseField.value),
+      Role: comboValue(roleField.value),
     }
     await siteApi.list(LIST_PROJECTS).updateItem(project.Id, data, project['odata.etag'])
     const [fresh] = await siteApi.list(LIST_PROJECTS).getItemByUUID(project.UUID)
@@ -390,8 +603,12 @@ export function createEditTab({ project, umbrellaCtx, umbrellaCurrent, createUmb
   async function saveGovernance() {
     if (isClosed) { console.warn('[EditTab] blocked save — project is closed'); return null }
     if (!canEdit) { console.warn('[EditTab] blocked save for non-editor role', effectiveRole); return null }
-    // A1: resolve P4PPM identity only for Contributing projects
-    const p4pPmIdentity = project.Role === 'Contributing' ? optionToUserIdentity(p4pPmField.value) : undefined
+    // A1: resolve P4PPM based on the current (possibly just changed) roleField value.
+    // Always write P4PPM/P4PPMEmail so switching to Leading clears them in SharePoint.
+    const currentRole = comboValue(roleField.value) || project.Role || 'Leading'
+    const isContributing = currentRole === 'Contributing'
+    const p4pPmIdentity = isContributing ? optionToUserIdentity(p4pPmField.value) : null
+    const spocIdentity = isContributing ? optionToUserIdentity(spocField.value) : null
     const data = {
       BusinessLine: comboValue(businessLineField.value),
       Product: productField.value,
@@ -402,11 +619,12 @@ export function createEditTab({ project, umbrellaCtx, umbrellaCurrent, createUmb
       PMMembersEmail: (pmMembersField.value || []).map(ui => ui.email).join(';'),
       Status: comboValue(statusField.value),
       PMScope: comboValue(pmScopeField.value),
-      // A1: P4P PM fields for Contributing projects
-      ...(project.Role === 'Contributing' ? {
-        P4PPM: p4pPmIdentity || '',
-        P4PPMEmail: p4pPmIdentity?.email || '',
-      } : {}),
+      // A1: P4P PM fields — always written (empty strings clear them on Leading switch)
+      P4PPM: isContributing ? (p4pPmIdentity || '') : '',
+      P4PPMEmail: isContributing ? (p4pPmIdentity?.email || '') : '',
+      // SPOC fields — always written (empty strings clear them on Leading switch)
+      SPOC: isContributing ? (spocIdentity || '') : '',
+      SPOCEmail: isContributing ? (spocIdentity?.email || '') : '',
     }
     await siteApi.list(LIST_PROJECTS).updateItem(project.Id, data, project['odata.etag'])
     const [fresh] = await siteApi.list(LIST_PROJECTS).getItemByUUID(project.UUID)
@@ -436,11 +654,7 @@ export function createEditTab({ project, umbrellaCtx, umbrellaCurrent, createUmb
   async function saveImpact() {
     if (isClosed) { console.warn('[EditTab] blocked save — project is closed'); return null }
     if (!canEdit) { console.warn('[EditTab] blocked save for non-editor role', effectiveRole); return null }
-    const data = {
-      TargetType: comboValue(targetTypeField.value),
-      TargetValues: targetValuesField.value,
-      TargetScope: comboValue(targetScopeField.value),
-    }
+    const data = serializeImpacts(getCurrentImpacts())
     await siteApi.list(LIST_PROJECTS).updateItem(project.Id, data, project['odata.etag'])
     const [fresh] = await siteApi.list(LIST_PROJECTS).getItemByUUID(project.UUID)
     if (fresh && fresh['odata.etag']) project['odata.etag'] = fresh['odata.etag']
@@ -500,17 +714,26 @@ export function createEditTab({ project, umbrellaCtx, umbrellaCurrent, createUmb
       resetComboToStored(statusCombo, statusField, filteredStatuses, project.Status || '')
       resetComboToStored(pmScopeCombo, pmScopeField, pmScopeOptions, project.PMScope || '')
 
-      // A1: restore P4PPM ComboBox for Contributing projects
-      if (project.Role === 'Contributing') {
-        const storedP4pEmail = (project.P4PPMEmail || '').toLowerCase()
-        const matchingOpt = pmMemberOptions.find(opt => (opt.value?.email || '').toLowerCase() === storedP4pEmail)
-        p4pPmField.value = matchingOpt || ''
-        if (p4pPmCombo.isAlive) p4pPmCombo.dataset = [...pmMemberOptions]
-      }
+      // A1: restore P4PPM field value BEFORE resetting role so buildP4pPmChildren (called
+      // by the roleField subscriber) creates a combo pre-seeded with the stored selection.
+      const storedP4pEmail = (project.P4PPMEmail || '').toLowerCase()
+      const matchingP4pOpt = pmMemberOptions.find(opt => (opt.value?.email || '').toLowerCase() === storedP4pEmail)
+      p4pPmField.value = matchingP4pOpt || ''
 
-      resetComboToStored(targetTypeCombo, targetTypeField, targetTypes, project.TargetType || '')
-      targetValuesField.value = project.TargetValues || []
-      resetComboToStored(targetScopeCombo, targetScopeField, TARGET_SCOPES, project.TargetScope || '')
+      // Restore SPOC field value BEFORE resetting role so buildSpocChildren creates a
+      // picker pre-seeded with the stored identity via resetPeoplePickerToStored.
+      spocField.value = userIdentityToOption(project.SPOC || null) || ''
+
+      // Reset role — subscriber fires and rebuilds p4pPmContainer and spocContainer
+      // with the restored field values
+      resetComboToStored(roleCombo, roleField, PROJECT_ROLES, project.Role || '')
+
+      // Impact section: dispose all current FormFields and rebuild from saved project state.
+      for (const id of [...impactFieldsMap.keys()]) {
+        disposeImpactFieldsById(id)
+      }
+      impactIdList = toImpactList(project).map(imp => Object.assign({}, imp))
+      rebuildImpactsContainer()
 
       // Clear touched flag AFTER all resets — resetting the PM picker fires field
       // subscribers synchronously (dirty tracker and touched flag) which would
@@ -537,6 +760,15 @@ export function createEditTab({ project, umbrellaCtx, umbrellaCurrent, createUmb
             Toast.error('Expected end date cannot be before the start date')
             return
           }
+          // Guard: Role is required -- the ComboBox clear button can produce an empty value.
+          const pendingRole = comboValue(roleField.value)
+          if (pendingRole !== 'Leading' && pendingRole !== 'Contributing') {
+            Toast.error('Role is required. Please select Leading or Contributing.')
+            roleField.focusOnInput()
+            return
+          }
+          // Capture role BEFORE saves mutate project so we can detect a change afterward.
+          const prevRole = project.Role
           saveChangesBtn.isLoading = true
           const loading = Toast.loading('Saving...')
           try {
@@ -549,6 +781,12 @@ export function createEditTab({ project, umbrellaCtx, umbrellaCurrent, createUmb
             if (lastFresh) {
               Object.assign(project, lastFresh)
               if (onProjectSaved) onProjectSaved(lastFresh)
+              // Re-run the route when role changed so all tabs (sidebar, overview, etc.)
+              // reflect the new role without stale data. Same pattern as Close action.
+              if (lastFresh.Role !== prevRole) {
+                Router.navigateTo('projects/detail', { query: { uuid: project.UUID } })
+                return
+              }
             }
           } catch (err) {
             console.error('[EditTab] save changes:', err)

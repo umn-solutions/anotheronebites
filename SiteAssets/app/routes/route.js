@@ -28,9 +28,7 @@ import { buildSearchQuery, applyFilters } from "../utils/search.js";
 import { comboValue } from "../utils/form-helpers.js";
 import { getAppSiteApi } from "../utils/app-state.js";
 import {
-	filterProjectsByAccess,
-	filterProposalsByAccess,
-	filterProgramsByAccess,
+	filterVisibleItems,
 	fetchAllDelegations,
 	fetchUserScopes,
 } from "../utils/access-control.js";
@@ -68,10 +66,10 @@ export default defineRoute(async (config) => {
 	// State
 	// ------------------------------------------------------------------
 
-	// Search query FormField — drives the idle/active toggle and the server fetch
+	// Search query FormField -- drives the server fetch and clear-button toggle
 	const queryField = new FormField({ value: "" });
 
-	// Filter FormFields — value changes trigger client-side re-filter
+	// Filter FormFields -- value changes trigger client-side re-filter
 	const itemTypeFilter = new FormField({ value: "" });
 	const statusFilter = new FormField({ value: "" });
 	const typeFilter = new FormField({ value: "" });
@@ -79,37 +77,22 @@ export default defineRoute(async (config) => {
 
 	// Backing data (set after each server search)
 	let currentResults = [];
-	let hasSearched = false;
 	let searchToken = 0; // guards against stale in-flight responses overwriting newer ones
 
 	// ------------------------------------------------------------------
 	// Lodash debounce for the server fetch (300ms). The FormField itself is
 	// updated on every keystroke (debounceMs: 0 on TextInput) so the
-	// idle/active class toggle fires immediately, while the API call is
-	// throttled to avoid hammering the server.
+	// clear-button toggle fires immediately, while the API call is throttled.
 	// ------------------------------------------------------------------
 
 	const debouncedSearch = __lodash.debounce((text) => performSearch(text), 300);
 
 	// ------------------------------------------------------------------
-	// Stage ref (set once the tree is built; toggled by subscribe)
+	// Stage ref (set once the tree is built; used for alive checks)
 	// ------------------------------------------------------------------
 
 	/** @type {Container|null} */
 	let stage = null;
-
-	// ------------------------------------------------------------------
-	// Active / idle class toggle (single source of truth for the animation)
-	// ------------------------------------------------------------------
-
-	function setActiveState(active) {
-		if (!stage?.isAlive) return;
-		if (active) {
-			stage.instance?.addClass("is-active");
-		} else {
-			stage.instance?.removeClass("is-active");
-		}
-	}
 
 	// ------------------------------------------------------------------
 	// Result count text node (updated via .children setter)
@@ -131,10 +114,8 @@ export default defineRoute(async (config) => {
 			resultCountText.children = [
 				`${n} ${n === 1 ? "result" : "results"} for "${q}"`,
 			];
-		} else if (hasSearched) {
-			resultCountText.children = [`${n} ${n === 1 ? "result" : "results"}`];
 		} else {
-			resultCountText.children = [""];
+			resultCountText.children = [`${n} ${n === 1 ? "result" : "results"}`];
 		}
 	}
 
@@ -164,8 +145,7 @@ export default defineRoute(async (config) => {
 			pmScope: comboValue(pmScopeFilter.value),
 		});
 
-		const showingResults = queryField.value.trim().length > 0 || hasSearched;
-		const isEmpty = showingResults && filtered.length === 0;
+		const isEmpty = filtered.length === 0;
 
 		if (resultsGridContainer?.isAlive) {
 			resultsGridContainer.children = isEmpty ? [] : buildCards(filtered);
@@ -212,28 +192,16 @@ export default defineRoute(async (config) => {
 				return;
 			}
 
-			const userEmail = user.get("email");
-			const accessLevel = user.accessLevel;
-
-			const filteredProjects = filterProjectsByAccess(
-				projects,
-				userEmail,
-				accessLevel,
-				delegations,
-				userScopes,
-			);
-			const filteredProposals = filterProposalsByAccess(
-				proposals,
-				userEmail,
-				accessLevel,
-				userScopes,
-			);
-			const filteredPrograms = filterProgramsByAccess(
-				programs,
-				userEmail,
-				accessLevel,
-				userScopes,
-			);
+			const { projects: filteredProjects, programs: filteredPrograms, proposals: filteredProposals } =
+				filterVisibleItems({
+					projects,
+					programs,
+					proposals,
+					userEmail: user.get("email"),
+					siteAccessLevel: user.accessLevel,
+					delegations,
+					userScopes,
+				});
 
 			currentResults = [
 				...filteredProjects.map((p) => ({ ...p, _type: "project" })),
@@ -252,8 +220,8 @@ export default defineRoute(async (config) => {
 	}
 
 	// ------------------------------------------------------------------
-	// Clear search — resets the FormField which triggers the subscriber
-	// which fires setActiveState(false) and renderResults()
+	// Clear search -- resets the FormField which triggers the subscriber
+	// which cancels any in-flight debounce and fires performSearch("")
 	// ------------------------------------------------------------------
 
 	function clearSearch() {
@@ -262,34 +230,28 @@ export default defineRoute(async (config) => {
 
 	// ------------------------------------------------------------------
 	// QueryField subscriber:
-	// - Fires setActiveState on every keystroke (debounceMs:0 on TextInput)
+	// - Toggles has-value class on searchFieldComp for the clear button
 	// - Fires debouncedSearch for the actual API call
-	// This is the ONLY place where the is-active class is managed.
+	// This is the ONLY place where the has-value class is managed.
 	// ------------------------------------------------------------------
 
 	queryField.subscribe((text) => {
-		const active = text.trim().length > 0;
+		if (searchFieldComp?.isAlive) {
+			if (text.trim().length > 0) {
+				searchFieldComp.instance?.addClass("has-value");
+			} else {
+				searchFieldComp.instance?.removeClass("has-value");
+			}
+		}
 
-		if (active) {
-			hasSearched = true;
-			setActiveState(true);
+		if (text.trim().length > 0) {
 			debouncedSearch(text);
 			return;
 		}
 
-		// Empty box.
+		// Empty box -- show the full portfolio
 		debouncedSearch.cancel();
-
-		if (hasSearched) {
-			// User cleared a search — show the full portfolio.
-			setActiveState(true);
-			performSearch("");
-		} else {
-			// Cold load: keep the idle hero.
-			setActiveState(false);
-			currentResults = [];
-			renderResults();
-		}
+		performSearch("");
 	});
 
 	// ------------------------------------------------------------------
@@ -323,35 +285,7 @@ export default defineRoute(async (config) => {
 	// Component tree
 	// ------------------------------------------------------------------
 
-	// --- Hero block ---
-
-	const hero = new Container(
-		[
-			new Text("Find a project, program or proposal.", {
-				type: "h1",
-				class: "app-home-hero__title",
-			}),
-			new Text(
-				"Start typing and the portfolio appears — filters come with it.",
-				{ type: "p", class: "app-home-hero__sub" },
-			),
-		],
-		{ class: "app-home-hero" },
-	);
-
-	// --- Background layer (idle-only; fades out on is-active) ---
-	// The background image is applied purely via CSS background-image on
-	// .app-home-bg-img-wrap — no <img> element, no DOM injection.
-
-	const bgLayer = new Container(
-		[
-			new Container([], { class: "app-home-bg-img-wrap" }),
-			new Container([], { class: "app-home-veil" }),
-		],
-		{ class: "app-home-bg" },
-	);
-
-	// --- Persistent search field ---
+	// --- Search field (embedded in the top bar) ---
 	// TextInput bound to queryField with debounceMs:0 so the FormField is
 	// updated on every keystroke, firing the subscriber immediately.
 	// The actual server call is debounced separately inside the subscriber.
@@ -367,7 +301,7 @@ export default defineRoute(async (config) => {
 	// without a validator), not on TextInput, so focus the <input> directly.
 	const focusSearch = () => queryTextInput.instance?.trigger("focus");
 
-	// "x" clear affordance (active only — hidden by CSS when not is-active)
+	// "x" clear affordance (visible via has-value class on the field wrapper)
 	const clearBtn = new Button("x", {
 		class: "app-home-clear",
 		onClickHandler: clearSearch,
@@ -385,9 +319,7 @@ export default defineRoute(async (config) => {
 		},
 	);
 
-	// --- Filter bar (drops in from top on is-active) ---
-	// Four ComboBox filters bound to their respective FormFields.
-	// allowFiltering: false keeps them as plain selects without the search bar.
+	// --- Top bar: search field + filter dropdowns + result count ---
 
 	const itemTypeCombo = new ComboBox(itemTypeFilter, ITEM_TYPES, {
 		allowFiltering: false,
@@ -413,6 +345,7 @@ export default defineRoute(async (config) => {
 
 	const filterBar = new Container(
 		[
+			searchFieldComp,
 			itemTypeCombo,
 			statusCombo,
 			projTypeCombo,
@@ -467,24 +400,21 @@ export default defineRoute(async (config) => {
 	});
 
 	// Assign module-level refs now that the component instances exist
-	// (no setTimeout needed — these are direct variable assignments)
 	const resultsGridContainer = resultsGrid;
 	const emptyStateContainer = emptyState;
 
-	// --- Stage (outermost; is-active drives both geometries) ---
+	// --- Stage (outermost; flex column containing bar + results) ---
 
 	const stageComp = new Container(
-		[bgLayer, hero, filterBar, searchFieldComp, resultsArea],
+		[filterBar, resultsArea],
 		{ class: "app-home-stage" },
 	);
 
-	// Assign stage ref so setActiveState can toggle the class
+	// Assign stage ref so renderResults and the keydown listener can check isAlive
 	stage = stageComp;
 
 	// ------------------------------------------------------------------
 	// FormField subscriptions (client-side re-filter on ComboBox change)
-	// The ComboBox automatically updates its bound FormField when the user
-	// selects an option; subscribing here re-runs the filter on each change.
 	// ------------------------------------------------------------------
 
 	itemTypeFilter.subscribe(renderResults);
@@ -493,12 +423,13 @@ export default defineRoute(async (config) => {
 	if (canAccessAdmin) pmScopeFilter.subscribe(renderResults);
 
 	// ------------------------------------------------------------------
-	// Cleanup:
-	// FormFields are disposed by the Router when it tears down the route
-	// closure. The keydown listener self-cancels via keyAbort when
-	// stage.isAlive turns false. No explicit dispose needed here because
-	// there are no cross-route references holding these FormFields alive.
+	// Initial show-all load.
+	// No setTimeout needed: the stage being in the DOM is not a prerequisite
+	// for the async performSearch call -- renderResults checks isAlive before
+	// any DOM operation and the first DOM write happens after the await resolves.
 	// ------------------------------------------------------------------
+
+	performSearch("");
 
 	return [stageComp];
 });

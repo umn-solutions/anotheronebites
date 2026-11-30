@@ -16,6 +16,7 @@ import {
 	PeoplePicker,
 	Loader,
 	CurrentUser,
+	SystemError,
 } from "../../../libs/nofbiz/nofbiz.base.js";
 
 import {
@@ -26,10 +27,11 @@ import {
 	ACCESS_LEVELS,
 	PROJECT_STATUS_COMPLETED,
 	QUERY_PARAM_PROPOSAL,
+	QUERY_PARAM_DRAFT,
 } from "../../../utils/constants.js";
 
 import { getAppSiteApi } from "../../../utils/app-state.js";
-import { createUmbrellaPicker } from "../../../utils/umbrella-picker.js";
+import { createUmbrellaPicker, seedUmbrellaCurrent } from "../../../utils/umbrella-picker.js";
 import {
 	fetchAllDelegations,
 	deriveUserScopes,
@@ -44,15 +46,21 @@ import {
 	createGroupMemberPicker,
 	optionToUserIdentity,
 	userIdentityToOption,
+	resetPeoplePickerToStored,
 	comboValue,
 	buildSubCategoryChildren,
 	bindSubCategoryToCategory,
 	toIdentityList,
+	focusFirstRequired,
+	createGdprDescriptionBlock,
 } from "../../../utils/form-helpers.js";
 
-import { generateStructuredId } from '../../../utils/id-generator.js';
+import { buildProjectPayload } from '../../../utils/project-payload-builder.js';
 import { loadDefinitions, getSubCategoryOptions } from '../../../utils/definitions.js';
 import { loadScopes, getScopeOptions, getP4PMemberOptions, isP4PMember, getDefaultUserScope } from '../../../utils/scopes.js';
+import { serializeProjectDraft, saveDraft, loadDraftById, attemptDraftDeletion as _attemptDraftDeletion } from '../../../utils/drafts.js';
+import { consumeQueryParam } from '../../../utils/query-params.js';
+import { getFieldHint } from '../../../utils/field-descriptions.js';
 
 export default defineRoute(async (config) => {
 	config.setRouteTitle("Create Project");
@@ -66,17 +74,18 @@ export default defineRoute(async (config) => {
 	const siteApi = getAppSiteApi();
 	const user = new CurrentUser();
 
-	// A4: read proposal UUID from query params before async fetch
-	const proposalUuid = Router.queryParams.get(QUERY_PARAM_PROPOSAL);
-	// Consume the param: Router.navigateTo without `query` pushes a hash-only URL,
-	// which keeps the current ?search, so a stale ?proposal= would re-prefill every
-	// later "New project" in this tab. Strip it from the address bar once read.
-	if (proposalUuid) {
-		const params = new URLSearchParams(location.search);
-		params.delete(QUERY_PARAM_PROPOSAL);
-		const search = params.toString();
-		history.replaceState(history.state, '', `${location.pathname}${search ? `?${search}` : ''}${location.hash}`);
-	}
+	// A4: read proposal UUID from query params before async fetch.
+	// consumeQueryParam strips it immediately so stale ?proposal= cannot leak into
+	// later navigations (SPARC Router fragment-only URLs inherit the existing ?search).
+	const proposalUuid = consumeQueryParam(QUERY_PARAM_PROPOSAL);
+
+	// Draft resume: read and immediately strip the draftId query param so it cannot
+	// leak into later navigations (SPARC Router fragment-only URLs inherit ?search).
+	const rawDraftId = consumeQueryParam(QUERY_PARAM_DRAFT);
+	const incomingDraftId = rawDraftId ? parseInt(rawDraftId, 10) : null;
+	// Mutable draft state: set after first save, used for subsequent saves/updates
+	let activeDraftId   = incomingDraftId;
+	let activeDraftEtag = null;
 
 	const [defs, scopeItems, delegations, rawProposalResult] = await Promise.all([
 		loadDefinitions(siteApi),
@@ -143,22 +152,44 @@ export default defineRoute(async (config) => {
 		? prefillProposal.Status
 		: 'In Progress';
 
+	// -- Draft pre-population (resume flow) --
+	// If the wizard was opened with ?draftId=N, load the stored payload and use
+	// it to pre-populate fields. Draft values override proposal prefill (they
+	// represent the user's own previous edits, which are more recent).
+
+	let draftPrefill = null;
+	if (incomingDraftId) {
+		const draftResult = await loadDraftById(siteApi, user.get('email'), incomingDraftId, '[projects/new]');
+		if (draftResult) {
+			activeDraftEtag = draftResult.etag;
+			draftPrefill = draftResult.payload;
+		} else {
+			Toast.warning('Draft could not be loaded. Opening a blank form.');
+			activeDraftId = null;
+		}
+	}
+
+	// Convenience shorthand -- draft fields (empty object when no draft)
+	const dpf = draftPrefill?.fields ?? {};
+
 	// -- State --
 
-	const userType = new FormField({ value: "" }); // "Leading" | "Contributing"
+	// Draft role (if any) overrides the initial empty value so the wizard starts on the right step.
+	const userType = new FormField({ value: draftPrefill?.role ?? "" }); // "Leading" | "Contributing"
 
 	// Step 2 -- Charter fields (shared between Leading and Contributing)
-	const projectNameField = new FormField({ value: prefillProposal?.Title || "" });
-	const contextField = new FormField({ value: prefillProposal?.Context || "" });
-	const objectivesField = new FormField({ value: "" });
-	const startDateField = new FormField({ value: "" });
-	const expectedEndDateField = new FormField({ value: "" });
+	// Draft values take priority; proposal prefill (A4) is the fallback.
+	const projectNameField = new FormField({ value: dpf.projectName      || prefillProposal?.Title   || "" });
+	const contextField     = new FormField({ value: dpf.context          || prefillProposal?.Context || "" });
+	const objectivesField  = new FormField({ value: dpf.objectives       || "" });
+	const startDateField   = new FormField({ value: dpf.startDate        || "" });
+	const expectedEndDateField = new FormField({ value: dpf.expectedEndDate || "" });
 
 	// Step 2 -- Leading-only fields
-	const pmOwnerField = new FormField({ value: "" });
-	const umbrellaField = new FormField({ value: "" });
-	const gdprField = new FormField({ value: { label: 'Contact Information (CPD)', value: 'Contact Information (CPD)' } });
-	const accessLevelField = new FormField({ value: { label: 'Internal', value: 'Internal' } });
+	const pmOwnerField = new FormField({ value: dpf.pmOwner    || "" });
+	const umbrellaField= new FormField({ value: dpf.umbrella   || "" });
+	const gdprField    = new FormField({ value: dpf.gdpr       || { label: 'Contact Information (CPD)', value: 'Contact Information (CPD)' } });
+	const accessLevelField = new FormField({ value: dpf.accessLevel || { label: 'Internal', value: 'Internal' } });
 	accessLevelField.subscribe((val) => {
 		const selected = typeof val === 'object' && val?.value ? val.value : val;
 		if (selected === 'Confidential') {
@@ -167,8 +198,9 @@ export default defineRoute(async (config) => {
 	});
 
 	// Tech fields (conditional on projectType === 'Tech')
-	const techProjectField = new FormField({ value: "" });
-	const techPhaseField = new FormField({ value: "" });
+	// Draft prefill takes priority over blank default.
+	const techProjectField = new FormField({ value: dpf.techProject || "" });
+	const techPhaseField   = new FormField({ value: dpf.techPhase   || "" });
 
 	// A4: build tech combo instances before the container so buildTechFields() works
 	const techProjectCombo = new ComboBox(techProjectField, techProjects, {
@@ -184,31 +216,38 @@ export default defineRoute(async (config) => {
 	function buildTechFields() {
 		return [
 			createFormRow([
-				createLabeledField("Tech Project", techProjectCombo),
-				createLabeledField("Tech Phase", techPhaseCombo),
+				createLabeledField("Tech Project", techProjectCombo, false, getFieldHint('project.charter', 'techProject')),
+				createLabeledField("Tech Phase", techPhaseCombo, false, getFieldHint('project.charter', 'techPhase')),
 			]),
 		];
 	}
 
-	// A4: initial tech container children reflect prefilled category
+	// Resolve effective initial category:
+	// draft > proposal prefill > ''
+	const effectiveInitialCategory = (() => {
+		const draftCat = typeof dpf.projectType === 'object' ? dpf.projectType?.value : (dpf.projectType || '');
+		return draftCat || prefillProjectTypeValue || '';
+	})();
+
+	// Initial tech container: visible when the effective initial category is 'Tech'
 	const techFieldsContainer = new Container(
-		prefillProjectTypeValue === 'Tech' ? buildTechFields() : [],
+		effectiveInitialCategory === 'Tech' ? buildTechFields() : [],
 		{ class: "app-tech-fields" }
 	);
 
 	// Sub Category field (conditional on selected category having sub categories)
-	const subCategoryField = new FormField({ value: "" });
+	const subCategoryField = new FormField({ value: dpf.subCategory || "" });
 
-	// A4: initial sub category container reflects prefilled category
+	// Initial sub category container reflects the effective initial category
 	const subCategoryContainer = new Container(
-		buildSubCategoryChildren(subCategoryField, getSubCategoryOptions(defs.subCategoryMap, prefillProjectTypeValue)),
+		buildSubCategoryChildren(subCategoryField, getSubCategoryOptions(defs.subCategoryMap, effectiveInitialCategory)),
 		{ class: "app-subcategory-field" }
 	);
 
-	// A4: projectTypeField pre-populated with proposal's ProjectType (if any)
-	const projectTypeField = new FormField({
-		value: prefillProjectTypeValue ? { label: prefillProjectTypeValue, value: prefillProjectTypeValue } : "",
-	});
+	// projectTypeField: draft > proposal prefill
+	const effectiveProjectTypeOption = dpf.projectType
+		|| (prefillProjectTypeValue ? { label: prefillProjectTypeValue, value: prefillProjectTypeValue } : "");
+	const projectTypeField = new FormField({ value: effectiveProjectTypeOption });
 	projectTypeField.subscribe((val) => {
 		if (val?.value === "Tech") {
 			techFieldsContainer.children = buildTechFields();
@@ -217,40 +256,50 @@ export default defineRoute(async (config) => {
 		}
 	});
 
-	// Sub category kept in sync with category. initialParent reflects prefilled value
-	// (if any) so the guard prevents clearing a pre-loaded sub category on first render.
+	// Sub category kept in sync with category. initialParent reflects the effective
+	// initial category so the guard prevents clearing a pre-loaded sub category.
 	bindSubCategoryToCategory({
 		categoryField: projectTypeField,
 		subCategoryField,
 		container: subCategoryContainer,
 		subCategoryMap: defs.subCategoryMap,
-		initialParent: prefillProjectTypeValue,
+		initialParent: effectiveInitialCategory,
 	});
 
 	// Step 3 -- Governance fields
-	// A4: businessLine prefilled from proposal
-	const businessLineField = new FormField({
-		value: prefillBusinessLineValue ? { label: prefillBusinessLineValue, value: prefillBusinessLineValue } : "",
-	});
-	const productField = new FormField({ value: "" });
-	// A2: sponsors is now a UserIdentity[] array; A4: prefill from proposal.Sponsor
+	// Draft > proposal prefill for businessLine
+	const effectiveBusinessLine = dpf.businessLine
+		|| (prefillBusinessLineValue ? { label: prefillBusinessLineValue, value: prefillBusinessLineValue } : "");
+	const businessLineField = new FormField({ value: effectiveBusinessLine });
+	const productField = new FormField({ value: dpf.product || "" });
+
+	// Sponsors: draft array > proposal single identity > []
 	const prefillSponsorIdentity = prefillProposal?.Sponsor;
-	const initialSponsors = (prefillSponsorIdentity && prefillSponsorIdentity.email)
+	const proposalInitialSponsors = (prefillSponsorIdentity && prefillSponsorIdentity.email)
 		? [{ email: prefillSponsorIdentity.email, displayName: prefillSponsorIdentity.displayName || '' }]
 		: [];
-	const sponsorsField = new FormField({ value: initialSponsors });
-	const stakeholdersField = new FormField({ value: [] });
-	const pmMembersField = new FormField({ value: [] });
-	// A4: status prefilled from proposal (or 'In Progress')
-	const statusField = new FormField({ value: { label: defaultStatus, value: defaultStatus } });
-	// A4: pmScope prefilled from proposal (overrides default scope); else default user scope
-	const prefillPmScope = prefillProposal?.PMScope
+	const initialSponsors = (Array.isArray(dpf.sponsors) && dpf.sponsors.length > 0)
+		? dpf.sponsors
+		: proposalInitialSponsors;
+	const sponsorsField    = new FormField({ value: initialSponsors });
+	const stakeholdersField= new FormField({ value: Array.isArray(dpf.stakeholders) ? dpf.stakeholders : [] });
+	const pmMembersField   = new FormField({ value: Array.isArray(dpf.pmMembers) ? dpf.pmMembers : [] });
+
+	// Status: draft > proposal prefill > 'In Progress'
+	const draftStatus = dpf.status;
+	const statusField = new FormField({
+		value: draftStatus || { label: defaultStatus, value: defaultStatus },
+	});
+
+	// pmScope: draft > proposal prefill > default user scope
+	const draftPmScope = dpf.pmScope;
+	const proposalPmScope = prefillProposal?.PMScope
 		? { label: prefillProposal.PMScope, value: prefillProposal.PMScope }
 		: (getDefaultUserScope(scopeItems, user.get('email')) || "");
-	const pmScopeField = new FormField({ value: prefillPmScope });
+	const pmScopeField = new FormField({ value: draftPmScope || proposalPmScope });
 
 	// A1: P4P PM field for Contributing projects (single-select ComboBox from P4P members)
-	const p4pPmField = new FormField({ value: "" });
+	const p4pPmField = new FormField({ value: dpf.p4pPm || "" });
 
 	// A1: P4P PM container — shown only for Contributing
 	const p4pPmContainer = new Container([], { class: 'app-p4ppm-container' });
@@ -258,10 +307,27 @@ export default defineRoute(async (config) => {
 		return [createLabeledField('P4P PM', new ComboBox(p4pPmField, pmMemberOptions, {
 			allowFiltering: true,
 			placeholder: 'Select P4P PM',
-		}))];
+		}), true, getFieldHint('project.governance', 'p4pPm'))];
 	}
+
+	// SPOC field — Contributing only, AD-wide PeoplePicker, optional
+	const spocField = new FormField({ value: dpf.spoc || '' });
+	const spocContainer = new Container([], { class: 'app-spoc-container' });
+	function buildSpocChildren() {
+		const spocPicker = new PeoplePicker(spocField, { placeholder: 'Search for SPOC' });
+		// Seed dataset from stored value (draft resume) so the selection is visible.
+		const storedSpocIdentity = spocField.value?.value;
+		if (storedSpocIdentity?.email) {
+			resetPeoplePickerToStored(spocPicker, spocField, storedSpocIdentity);
+		}
+		return [
+			createLabeledField('SPOC', spocPicker, false, getFieldHint('project.governance', 'spoc')),
+		];
+	}
+
 	userType.subscribe((role) => {
 		p4pPmContainer.children = role === 'Contributing' ? buildP4pPmChildren() : [];
+		spocContainer.children = role === 'Contributing' ? buildSpocChildren() : [];
 	});
 
 	// Allocation field — own allocation (P4P members in step 4)
@@ -370,8 +436,12 @@ export default defineRoute(async (config) => {
 		// is already set (e.g. the current user auto-filled for Leading), seed the
 		// dataset so the selection is visible without an AD round-trip.
 		const pmOwnerPicker = new PeoplePicker(pmOwnerField, { placeholder: "Select project manager" });
-		if (pmOwnerField.value && typeof pmOwnerField.value === 'object' && pmOwnerField.value.label) {
-			pmOwnerPicker.dataset = [pmOwnerField.value];
+		// Seed dataset so a pre-set value (auto-fill or draft) is visually reflected.
+		// For auto-fill the FormField value is already a ComboBoxOptionProps;
+		// for draft it also is -- but resetPeoplePickerToStored takes the inner UserIdentity.
+		const storedPmIdentity = pmOwnerField.value?.value;
+		if (storedPmIdentity?.email) {
+			resetPeoplePickerToStored(pmOwnerPicker, pmOwnerField, storedPmIdentity);
 		}
 
 		return [
@@ -384,18 +454,25 @@ export default defineRoute(async (config) => {
 					"Project name",
 					new TextInput(projectNameField, { placeholder: "Project name" }),
 					true,
+					getFieldHint('project.charter', 'projectName'),
 				),
 				createLabeledField(
 					"Project manager",
 					pmOwnerPicker,
+					true,
+					getFieldHint('project.charter', 'projectManager'),
 				),
 				createLabeledField(
 					"Context",
 					new TextArea(contextField, { placeholder: "What problem does this project address?" }),
+					false,
+					getFieldHint('project.charter', 'context'),
 				),
 				createLabeledField(
 					"Objectives",
 					new TextArea(objectivesField, { placeholder: "What does success look like, measurably?" }),
+					false,
+					getFieldHint('project.charter', 'objectives'),
 				),
 			], { class: 'app-step2-card app-form-section' }),
 
@@ -404,26 +481,47 @@ export default defineRoute(async (config) => {
 				new Container([
 					new Text('Classification', { type: 'h2', class: 'app-step2-card__heading' }),
 				], { class: 'app-step2-card__heading-row' }),
-				createLabeledField("Category", projectTypeCombo),
+				createLabeledField("Category *", projectTypeCombo, false, getFieldHint('project.charter', 'category')),
 				subCategoryContainer,
 				createLabeledField(
-					"Access level",
-					new ComboBox(accessLevelField, ACCESS_LEVELS, {
-						allowFiltering: false,
-						placeholder: "Select access level",
-					}),
+					"Access level *",
+					new ComboBox(
+						accessLevelField,
+						user.accessLevel === 'ADMIN'
+							? ACCESS_LEVELS
+							: ACCESS_LEVELS.filter(l => l !== 'Confidential'),
+						{
+							allowFiltering: false,
+							placeholder: "Select access level",
+						},
+					),
+					false,
+					getFieldHint('project.charter', 'accessLevel'),
 				),
 				createLabeledField(
-					"GDPR classification",
+					"GDPR classification *",
 					new ComboBox(gdprField, GDPR_CLASSIFICATIONS, {
 						allowFiltering: false,
 						placeholder: "Select classification",
 					}),
+					false,
+					getFieldHint('project.charter', 'gdprClassification'),
 				),
+				createGdprDescriptionBlock(gdprField),
 				techFieldsContainer,
 				createLabeledField(
 					"Umbrella Project",
-					createUmbrellaPicker(umbrellaField, umbrellaCtx),
+					(() => {
+						const up = createUmbrellaPicker(umbrellaField, umbrellaCtx);
+						// Seed from draft value so the stored selection is visible
+						// without the user having to retype a search query.
+						if (dpf.umbrella?.value && dpf.umbrella?.label) {
+							seedUmbrellaCurrent(up, umbrellaField, dpf.umbrella);
+						}
+						return up;
+					})(),
+					false,
+					getFieldHint('project.charter', 'umbrellaProject'),
 				),
 			], { class: 'app-step2-card app-form-section' }),
 
@@ -433,22 +531,22 @@ export default defineRoute(async (config) => {
 					new Text('Timeline', { type: 'h2', class: 'app-step2-card__heading' }),
 				], { class: 'app-step2-card__heading-row' }),
 				createLabeledField(
-					"Start date",
+					"Start date *",
 					new DateInput(startDateField, {
 						placeholder: "Start date",
 						format: "yyyy-mm-dd",
 					}),
+					false,
+					getFieldHint('project.charter', 'startDate'),
 				),
 				createLabeledField(
-					"Expected end date",
+					"Expected end date *",
 					new DateInput(expectedEndDateField, {
 						placeholder: "End date",
 						format: "yyyy-mm-dd",
 					}),
-				),
-				new Text(
-					"Leave the end date empty to inherit it from the umbrella project.",
-					{ type: 'p', class: 'app-step2-timeline-note' }
+					false,
+					getFieldHint('project.charter', 'expectedEndDate'),
 				),
 			], { class: 'app-step2-card app-form-section' }),
 		];
@@ -465,14 +563,19 @@ export default defineRoute(async (config) => {
 					"Project name",
 					new TextInput(projectNameField, { placeholder: "Project name" }),
 					true,
+					getFieldHint('project.charter', 'projectName'),
 				),
 				createLabeledField(
 					"Context",
 					new TextArea(contextField, { placeholder: "What problem does this project address?" }),
+					false,
+					getFieldHint('project.charter', 'context'),
 				),
 				createLabeledField(
 					"Objectives",
 					new TextArea(objectivesField, { placeholder: "What does success look like, measurably?" }),
+					false,
+					getFieldHint('project.charter', 'objectives'),
 				),
 			], { class: 'app-step2-card app-form-section' }),
 
@@ -481,7 +584,7 @@ export default defineRoute(async (config) => {
 				new Container([
 					new Text('Classification', { type: 'h2', class: 'app-step2-card__heading' }),
 				], { class: 'app-step2-card__heading-row' }),
-				createLabeledField("Category", projectTypeCombo),
+				createLabeledField("Category *", projectTypeCombo, false, getFieldHint('project.charter', 'category')),
 				subCategoryContainer,
 				techFieldsContainer,
 			], { class: 'app-step2-card app-form-section' }),
@@ -492,11 +595,13 @@ export default defineRoute(async (config) => {
 					new Text('Timeline', { type: 'h2', class: 'app-step2-card__heading' }),
 				], { class: 'app-step2-card__heading-row' }),
 				createLabeledField(
-					"Start date",
+					"Start date *",
 					new DateInput(startDateField, {
 						placeholder: "Start date",
 						format: "yyyy-mm-dd",
 					}),
+					false,
+					getFieldHint('project.charter', 'startDate'),
 				),
 				createLabeledField(
 					"Expected end date",
@@ -504,10 +609,8 @@ export default defineRoute(async (config) => {
 						placeholder: "End date",
 						format: "yyyy-mm-dd",
 					}),
-				),
-				new Text(
-					"Leave the end date empty to inherit it from the umbrella project.",
-					{ type: 'p', class: 'app-step2-timeline-note' }
+					false,
+					getFieldHint('project.charter', 'expectedEndDate'),
 				),
 			], { class: 'app-step2-card app-form-section' }),
 		];
@@ -517,7 +620,13 @@ export default defineRoute(async (config) => {
 	const charterBodyContainer = new Container([], { class: 'app-step2-body' });
 	// Persistent "New project" header band: lives at page level (not inside a
 	// single step view) so it shows on every step after step 1. Hidden on step 1.
-	const step2HeaderContainer = new Container([], { class: 'app-step2-header-wrapper app-hidden' });
+	// When resuming a draft that already has a role set, the wizard starts on
+	// the Details step (index 1) rather than the Role step (index 0). The flag
+	// controls the initial CSS visibility of the two footer variants and the
+	// step-2 header band so they render correctly on the first paint.
+	const isResumingPastStep1 = !!draftPrefill?.role;
+
+	const step2HeaderContainer = new Container([], { class: isResumingPastStep1 ? 'app-step2-header-wrapper' : 'app-step2-header-wrapper app-hidden' });
 
 	function updateStep2View() {
 		const sections = userType.value === "Leading"
@@ -531,10 +640,15 @@ export default defineRoute(async (config) => {
 	// is not clobbered when the user switches roles.
 	function updateCharterFields() {
 		if (userType.value === "Leading") {
-			pmOwnerField.value = {
-				label: user.get('displayName'),
-				value: { email: user.get('email'), displayName: user.get('displayName') },
-			};
+			// Auto-populate PM with the current user only when no value is already set.
+			// This preserves a draft-prefilled PM and also avoids clobbering an explicitly
+			// edited value when the user toggles between roles.
+			if (!pmOwnerField.value) {
+				pmOwnerField.value = {
+					label: user.get('displayName'),
+					value: { email: user.get('email'), displayName: user.get('displayName') },
+				};
+			}
 			statusField.value = { label: defaultStatus, value: defaultStatus };
 		} else {
 			statusField.value = { label: defaultStatus, value: defaultStatus };
@@ -633,34 +747,44 @@ export default defineRoute(async (config) => {
 								allowCreate: true,
 								placeholder: "Select or create business line",
 							}),
+							false,
+							getFieldHint('project.governance', 'businessLine'),
 						),
 						createLabeledField(
 							"Product",
 							new TextInput(productField, { placeholder: "Product name" }),
+							false,
+							getFieldHint('project.governance', 'product'),
 						),
 					]),
 					createLabeledField(
-						"Status",
+						"Status *",
 						new ComboBox(statusField, projectStatuses, {
 							allowFiltering: false,
 							placeholder: "Select status",
 						}),
+						false,
+						getFieldHint('project.governance', 'status'),
 					),
 					createLabeledField(
-						"PM Scope",
+						"PM Scope *",
 						new ComboBox(pmScopeField, pmScopeOptions, {
 							allowFiltering: false,
 							placeholder: "Select PM Scope",
 						}),
+						false,
+						getFieldHint('project.governance', 'pmScope'),
 					),
 				]),
 				createFormSection("People", [
 					// A2: multi-person sponsor picker instead of single PeoplePicker
-					createMultiPersonPicker("Sponsors", sponsorsField),
-					createMultiPersonPicker("Stakeholders", stakeholdersField),
-					createGroupMemberPicker("PM Members", pmMembersField, pmMemberOptions),
+					createMultiPersonPicker("Sponsors", sponsorsField, false, { description: getFieldHint('project.governance', 'sponsors') }),
+					createMultiPersonPicker("Stakeholders", stakeholdersField, false, { description: getFieldHint('project.governance', 'stakeholders') }),
+					createGroupMemberPicker("PM Members", pmMembersField, pmMemberOptions, false, { description: getFieldHint('project.governance', 'pmMembers') }),
 					// A1: P4P PM container — dynamically shown for Contributing role
 					p4pPmContainer,
+					// SPOC container — dynamically shown for Contributing role
+					spocContainer,
 				]),
 			], { class: "app-sections-row" }),
 		], { class: "app-wizard-step-body" }),
@@ -803,6 +927,46 @@ export default defineRoute(async (config) => {
 		},
 	});
 
+	// -------------------------------------------------------------------------
+	// Per-step required field validation
+	// -------------------------------------------------------------------------
+
+	function validateStep2Fields() {
+		const isLeading = userType.value === 'Leading';
+		if (isLeading) {
+			return !focusFirstRequired([
+				{ field: projectNameField, label: 'Project name' },
+				{ field: pmOwnerField, label: 'Project manager', test: v => !!(v?.value?.email || v?.email) },
+				{ field: projectTypeField, label: 'Category', test: v => !!comboValue(v) },
+				{ field: startDateField, label: 'Start date' },
+				{ field: expectedEndDateField, label: 'Expected end date' },
+				{ field: accessLevelField, label: 'Access level', test: v => !!comboValue(v) },
+				{ field: gdprField, label: 'GDPR classification', test: v => !!comboValue(v) },
+			]);
+		}
+		return !focusFirstRequired([
+			{ field: projectNameField, label: 'Project name' },
+			{ field: projectTypeField, label: 'Category', test: v => !!comboValue(v) },
+			{ field: startDateField, label: 'Start date' },
+		]);
+	}
+
+	function validateStep3Fields() {
+		const checks = [
+			{ field: statusField, label: 'Status', test: v => !!comboValue(v) },
+			{ field: pmScopeField, label: 'PM scope', test: v => !!comboValue(v) },
+		];
+		if (userType.value === 'Contributing') {
+			checks.unshift({ field: p4pPmField, label: 'P4P PM', test: v => !!comboValue(v) });
+		}
+		return !focusFirstRequired(checks);
+	}
+
+	const saveDraftBtn = new Button('Save as draft', {
+		class: 'app-btn-secondary',
+		onClickHandler: () => handleSaveAsDraft(),
+	});
+
 	const nextBtn = new Button("Next", {
 		class: 'app-btn-primary',
 		onClickHandler: () => {
@@ -816,11 +980,14 @@ export default defineRoute(async (config) => {
 				}
 			}
 
-			// Step 2: require project name
-			if (idx === 1 && !projectNameField.value) {
-				projectNameField.focusOnInput();
-				Toast.error("Project name is required", { duration: 4000, autoClose: true });
-				return;
+			// Step 2: validate all required charter fields
+			if (idx === 1) {
+				if (!validateStep2Fields()) return;
+			}
+
+			// Step 3: validate governance required fields
+			if (idx === 2) {
+				if (!validateStep3Fields()) return;
 			}
 
 			if (idx === TOTAL_STEPS - 1) {
@@ -848,13 +1015,13 @@ export default defineRoute(async (config) => {
 				wizard.setViewByIndex(1);
 			},
 		}),
-	], { class: 'app-step1-footer' });
+	], { class: isResumingPastStep1 ? 'app-step1-footer app-hidden' : 'app-step1-footer' });
 
 	// Initially hidden — revealed when wizard moves past step 1
 	const step2Footer = new Container([
 		new Container([cancelBtnStep2, filledCountText], { class: 'app-step2-footer__left' }),
-		new Container([prevBtn, nextBtn], { class: 'app-step2-footer__right' }),
-	], { class: 'app-step2-footer app-hidden' });
+		new Container([saveDraftBtn, prevBtn, nextBtn], { class: 'app-step2-footer__right' }),
+	], { class: isResumingPastStep1 ? 'app-step2-footer' : 'app-step2-footer app-hidden' });
 
 	// -------------------------------------------------------------------------
 	// ViewSwitcher setup
@@ -920,6 +1087,25 @@ export default defineRoute(async (config) => {
 	);
 
 	// -------------------------------------------------------------------------
+	// Draft step restore
+	// -------------------------------------------------------------------------
+
+	// When resuming a draft that already has a role, start on the Details step
+	// (index 1) so the user does not have to re-select a role they already chose.
+	// updateCharterFields() populates charterBodyContainer with the right Leading /
+	// Contributing sections (uses userType.value which was pre-set from dpf.role).
+	// setViewByIndex(1) sets the ViewSwitcher's internal state so it renders at
+	// index 1 on first paint -- the onRefreshHandler fires but instance is null at
+	// this point, so the footer/header DOM ops are no-ops; the correct initial CSS
+	// classes set above on step1Footer, step2Footer, and step2HeaderContainer are
+	// what actually controls the first-render appearance.
+	if (isResumingPastStep1) {
+		step2HeaderContainer.children = [buildStep2Header()];
+		updateCharterFields();
+		wizard.setViewByIndex(1);
+	}
+
+	// -------------------------------------------------------------------------
 	// Submit logic
 	// -------------------------------------------------------------------------
 
@@ -931,69 +1117,124 @@ export default defineRoute(async (config) => {
 	async function attemptProposalDeletion() {
 		const freshResult = await siteApi.list(LIST_PROPOSALS).getItemByUUID(prefillProposal.UUID);
 		if (!freshResult?.length) {
-			throw new Error('Proposal not found by UUID during deletion');
+			throw new SystemError('ProposalDeletionNotFound', 'Proposal not found by UUID during deletion', { breaksFlow: false });
 		}
 		const fresh = freshResult[0];
 		await siteApi.list(LIST_PROPOSALS).deleteItem(fresh.Id, fresh['odata.etag']);
 	}
 
+	function attemptDraftDeletion(draftId) {
+		return _attemptDraftDeletion(siteApi, user.get('email'), draftId, '[projects/new]', 'project');
+	}
+
+	async function handleSaveAsDraft() {
+		saveDraftBtn.isLoading = true;
+		const loading = Toast.loading('Saving draft...');
+		try {
+			const payload = serializeProjectDraft({
+				role:          userType.value,
+				step:          wizard.currentViewIndex,
+				projectName:   projectNameField.value,
+				context:       contextField.value,
+				objectives:    objectivesField.value,
+				projectType:   projectTypeField.value,
+				subCategory:   subCategoryField.value,
+				techProject:   techProjectField.value,
+				techPhase:     techPhaseField.value,
+				startDate:     startDateField.value,
+				expectedEndDate: expectedEndDateField.value,
+				pmOwner:       pmOwnerField.value,
+				umbrella:      umbrellaField.value,
+				gdpr:          gdprField.value,
+				accessLevel:   accessLevelField.value,
+				businessLine:  businessLineField.value,
+				product:       productField.value,
+				sponsors:      sponsorsField.value,
+				stakeholders:  stakeholdersField.value,
+				pmMembers:     pmMembersField.value,
+				status:        statusField.value,
+				pmScope:       pmScopeField.value,
+				p4pPm:         p4pPmField.value,
+				spoc:          spocField.value,
+				proposalUuid:  proposalUuid || '',
+			});
+			const { id, etag } = await saveDraft(siteApi, user, {
+				draftId:   activeDraftId,
+				draftEtag: activeDraftEtag,
+				itemType:  'Project',
+				payload,
+			});
+			activeDraftId   = id;
+			activeDraftEtag = etag;
+			loading.success('Draft saved');
+		} catch (err) {
+			console.error('[projects/new] save draft failed', err);
+			if (err?.name === 'ConcurrencyConflict') {
+				loading.error('Draft was modified elsewhere. Please reload and try again.');
+			} else {
+				loading.error('Could not save draft');
+			}
+		} finally {
+			if (saveDraftBtn.isAlive) saveDraftBtn.isLoading = false;
+		}
+	}
+
 	const loader = new Loader(new Text('Saving...'), { class: 'app-fullpage-loader' });
 
 	async function handleSubmit() {
-		const uuid = generateStructuredId('PROJ', startDateField.value);
+		// Re-validate all required fields (defence-in-depth for users who skipped
+		// per-step validation by using the Previous button to go back).
+		if (!validateStep2Fields()) return;
+		if (!validateStep3Fields()) return;
 
-		const data = {
-			Title: projectNameField.value,
-			UUID: uuid,
-			Role: userType.value,
-			Status: comboValue(statusField.value) || "In Progress",
-			PMScope: comboValue(pmScopeField.value),
-			Context: contextField.value,
-			Objectives: objectivesField.value,
-			ProjectType: comboValue(projectTypeField.value),
-			SubCategory: comboValue(subCategoryField.value),
-			StartDate: startDateField.value,
-			ExpectedEndDate: expectedEndDateField.value,
-			BusinessLine: comboValue(businessLineField.value),
-			Product: productField.value,
-			// A2: Sponsor is now a UserIdentity[] array
-			Sponsor: sponsorsField.value,
-			Stakeholders: stakeholdersField.value,
-			PMMembers: pmMembersField.value,
-			PMMembersEmail: (pmMembersField.value || []).map(ui => ui.email).join(';'),
-			SubmittedBy: { email: user.get('email'), displayName: user.get('displayName') },
-			SubmittedByEmail: user.get('email'),
-			AccessLevel: userType.value === "Leading" ? (comboValue(accessLevelField.value) || 'Internal') : 'Internal',
-		};
-
-		// Leading-only fields
-		if (userType.value === "Leading") {
-			data.ProjectManager = optionToUserIdentity(pmOwnerField.value) || '';
-			data.ProjectManagerEmail = optionToUserIdentity(pmOwnerField.value)?.email || '';
-			const umbrellaLabel = umbrellaField.value?.label || '';
-			data.UmbrellaProgram = umbrellaLabel.replace(/^\[(?:Program|Project)\]\s*/, '');
-			data.GDPRClassification = comboValue(gdprField.value);
+		// Defence-in-depth: only ADMIN can create Confidential projects.
+		// The ComboBox already hides 'Confidential' for non-admins; this guard
+		// catches any path that bypasses the UI (e.g. programmatic field writes).
+		const resolvedAccessLevel = userType.value === "Leading"
+			? (comboValue(accessLevelField.value) || 'Internal')
+			: 'Internal';
+		if (resolvedAccessLevel === 'Confidential' && user.accessLevel !== 'ADMIN') {
+			console.warn('[projects/new] non-admin attempted to create Confidential project', { userEmail: user.get('email') });
+			Toast.error('Only administrators can create Confidential projects.');
+			return;
 		}
 
-		// A1: Contributing-only fields
-		if (userType.value === "Contributing") {
-			const p4pPmIdentity = optionToUserIdentity(p4pPmField.value);
-			if (p4pPmIdentity) {
-				data.P4PPM = p4pPmIdentity;
-				data.P4PPMEmail = p4pPmIdentity.email;
-			}
-		}
+		const umbrellaRawLabel = umbrellaField.value?.label || ''
+		const umbrellaLabel = umbrellaRawLabel.replace(/^\[(?:Program|Project)\]\s*/, '')
+		const linkedProgramsUuid = umbrellaField.value?.value || ''
+		const projectManagerIdentity = optionToUserIdentity(pmOwnerField.value)
+		const p4pPmIdentity = optionToUserIdentity(p4pPmField.value)
+		const spocIdentity = optionToUserIdentity(spocField.value)
 
-		// LinkedPrograms for any parent type (program or project)
-		if (umbrellaField.value?.value) {
-			data.LinkedPrograms = umbrellaField.value.value;
-		}
-
-		// Tech fields (only if projectType is Tech)
-		if (comboValue(projectTypeField.value) === "Tech") {
-			data.TechProject = comboValue(techProjectField.value);
-			data.TechPhase = comboValue(techPhaseField.value);
-		}
+		const { uuid, payload: data } = buildProjectPayload({
+			role: userType.value,
+			projectName: projectNameField.value,
+			startDate: startDateField.value,
+			expectedEndDate: expectedEndDateField.value,
+			projectType: comboValue(projectTypeField.value),
+			subCategory: comboValue(subCategoryField.value),
+			techProject: comboValue(techProjectField.value),
+			techPhase: comboValue(techPhaseField.value),
+			status: comboValue(statusField.value) || 'In Progress',
+			pmScope: comboValue(pmScopeField.value),
+			context: contextField.value,
+			objectives: objectivesField.value,
+			businessLine: comboValue(businessLineField.value),
+			product: productField.value,
+			sponsors: sponsorsField.value,
+			stakeholders: stakeholdersField.value,
+			pmMembers: pmMembersField.value,
+			accessLevel: resolvedAccessLevel,
+			submittedBy: { email: user.get('email'), displayName: user.get('displayName') },
+			// Leading-only
+			projectManager: projectManagerIdentity || undefined,
+			gdprClassification: comboValue(gdprField.value),
+			umbrellaLabel,
+			linkedProgramsUuid,
+			// Contributing-only
+			p4pPm: p4pPmIdentity || undefined,
+			spoc: spocIdentity || undefined,
+		})
 
 		nextBtn.isLoading = true;
 		loader.toggleLoader();
@@ -1061,6 +1302,9 @@ export default defineRoute(async (config) => {
 					}
 				}
 			}
+
+			// Delete draft after all other side-effects (non-blocking)
+			if (activeDraftId) await attemptDraftDeletion(activeDraftId);
 
 			loader.toggleLoader();
 			Toast.success('Project created');

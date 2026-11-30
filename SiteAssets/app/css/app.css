@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Management Platform -- Global App CSS
+   Pivot -- Global App CSS
    Loaded once in index.html, after nofbiz.base.css (via pageReset).
    All classes are app-specific and do not conflict with nofbiz__* classes.
    ========================================================================== */
@@ -849,6 +849,28 @@ select:focus-visible {
 	color: var(--app-status-proposal-fg);
 }
 
+/* Access-level badge color modifiers.
+   Combine with .app-status-badge (detail header) or .app-result-card__pill (card footer)
+   as the size/shape base. Colors follow the same semantic hierarchy as status badges:
+   - no restriction: neutral grey (no visual alarm)
+   - internal: amber warning (access is restricted but not secret)
+   - confidential: danger red (highest restriction) */
+
+.app-access-badge--norestriction {
+  background: var(--color-bg-secondary);
+  color: var(--color-fg-secondary);
+}
+
+.app-access-badge--internal {
+  background: var(--app-status-delayed-bg);
+  color: var(--app-status-delayed-fg);
+}
+
+.app-access-badge--confidential {
+  background: var(--app-status-stopped-bg);
+  color: var(--app-status-stopped-fg);
+}
+
 /* Single-line ellipsis utility — apply to any element that must show one line */
 .app-ellipsis {
 	overflow: hidden;
@@ -1056,8 +1078,8 @@ select:focus-visible {
 	margin-bottom: 0.25rem;
 }
 
-/* Full-width form inputs */
-.app-form-section .form-control,
+/* Full-width form inputs -- exclude buttons and checkboxes (both also carry .form-control) */
+.app-form-section .form-control:not(.nofbiz__button):not(.nofbiz__checkbox),
 .app-form-section .nofbiz__combobox,
 .app-form-section .nofbiz__peoplepicker {
 	width: 100%;
@@ -1118,7 +1140,7 @@ select:focus-visible {
 	min-width: 140px;
 }
 
-.app-update-dialog .form-control,
+.app-update-dialog .form-control:not(.nofbiz__button):not(.nofbiz__checkbox),
 .app-update-dialog .nofbiz__combobox,
 .app-update-dialog .nofbiz__peoplepicker {
 	width: 100%;
@@ -1184,6 +1206,82 @@ select:focus-visible {
 
 .app-fullpage-loader {
 	position: fixed !important;
+}
+
+/* ==========================================================================
+   Multi-Impact Blocks (Edit tab, A5)
+   ========================================================================== */
+
+.app-impacts-list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--app-section-gap);
+}
+
+.app-impact-block {
+	border: var(--stroke-thin) solid var(--app-border);
+	border-left: var(--stroke-thickest) solid var(--app-primary);
+	border-radius: var(--app-card-radius);
+	padding: var(--space-l) var(--space-xl);
+	background: var(--app-surface-raised);
+}
+
+.app-impact-block__header {
+	display: flex;
+	flex-wrap: nowrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-l);
+	margin-bottom: var(--space-l);
+}
+
+.app-impact-block__heading {
+	font-size: var(--font-size-400);
+	font-weight: var(--font-weight-semibold);
+	color: var(--app-fg);
+	margin: 0;
+	flex: 1;
+	min-width: 0;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.app-impact-block__remove.nofbiz__button {
+	color: var(--app-danger);
+	font-size: var(--font-size-200);
+}
+
+.app-impact-add-btn.nofbiz__button {
+	margin-top: var(--space-l);
+	align-self: flex-start;
+}
+
+/* Overview tab: multi-impact separators and labels */
+
+.app-overview-impact-divider {
+	border: none;
+	border-top: var(--stroke-thin) solid var(--app-border);
+	margin: var(--space-mNudge) 0;
+}
+
+.app-overview-impact-label {
+	padding: var(--space-xs) 0;
+}
+
+.app-overview-impact-heading {
+	font-size: var(--font-size-200);
+	font-weight: var(--font-weight-semibold);
+	text-transform: uppercase;
+	letter-spacing: 0.02em;
+	color: var(--app-primary-active);
+}
+
+.app-overview-section__count {
+	font-size: var(--font-size-200);
+	font-weight: var(--font-weight-regular);
+	color: var(--app-fg-muted);
+	margin-left: var(--space-mNudge);
 }
 
 /* ==========================================================================
@@ -1455,6 +1553,195 @@ select:focus-visible {
 	filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.15));
 }
 
+/* --------------------------------------------------------------------------
+   Umbrella view toolbar: segmented switcher + fit/reset buttons
+   -------------------------------------------------------------------------- */
+
+.app-umbrella-toolbar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: var(--space-sNudge);
+	margin-bottom: var(--space-l);
+}
+
+.app-view-toolbar {
+	display: flex;
+	align-items: center;
+	gap: var(--space-sNudge);
+	flex-wrap: wrap;
+}
+
+.app-view-seg {
+	display: inline-flex;
+	border: 1px solid var(--color-stroke-strong);
+	border-radius: var(--radius-md);
+	overflow: hidden;
+	background: var(--color-bg-base);
+}
+
+/* SPARC Button renders as a plain <button> element with class="${this.class}".
+   Selectors target the button element directly. Using .app-view-seg .app-view-seg__btn
+   (two-class specificity) to override SPARC's nofbiz__button base styles. */
+.app-view-seg .app-view-seg__btn {
+	display: inline-flex;
+	align-items: center;
+	padding: 5px 12px;
+	border: 0;
+	border-right: 1px solid var(--color-stroke-subtle);
+	border-radius: 0;
+	background: transparent;
+	font-size: var(--font-size-200);
+	font-weight: var(--font-weight-regular);
+	cursor: pointer;
+	transition: background var(--duration-fast) var(--curve-easy-ease);
+}
+
+.app-view-seg .app-view-seg__btn:last-child {
+	border-right: 0;
+}
+
+.app-view-seg .app-view-seg__btn:hover {
+	background: var(--color-bg-secondary);
+}
+
+.app-view-seg .app-view-seg__btn--active {
+	background: var(--color-brand-selected);
+	color: var(--color-brand-primary);
+	font-weight: var(--font-weight-semibold);
+}
+
+.app-view-ctrl__btn {
+	font-size: var(--font-size-200);
+}
+
+/* --------------------------------------------------------------------------
+   Hover card (fixed-position HTML div rendered by D3 views)
+   -------------------------------------------------------------------------- */
+
+.app-umbrella-hovercard {
+	position: fixed;
+	z-index: 9999;
+	left: var(--x, 0);
+	top: var(--y, 0);
+	width: 290px;
+	padding: 12px 14px;
+	background: var(--color-bg-base);
+	border-radius: var(--radius-lg);
+	box-shadow: var(--shadow-16);
+	pointer-events: none;
+	font-size: var(--font-size-200);
+	line-height: 1.4;
+}
+
+.app-umbrella-hovercard__overline {
+	font-size: var(--font-size-100);
+	font-weight: var(--font-weight-semibold);
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	color: var(--color-fg-secondary);
+}
+
+.app-umbrella-hovercard__overline--program {
+	color: var(--color-brand-primary);
+}
+
+.app-umbrella-hovercard__title {
+	margin: 2px 0 6px;
+	font-size: var(--font-size-300);
+	font-weight: var(--font-weight-semibold);
+	color: var(--color-fg-primary);
+}
+
+.app-umbrella-hovercard__pill {
+	display: inline-block;
+	padding: 1px 8px;
+	border-radius: var(--radius-xl);
+	font-size: var(--font-size-100);
+	font-weight: var(--font-weight-semibold);
+}
+
+.app-umbrella-hovercard__rows {
+	display: grid;
+	grid-template-columns: auto 1fr;
+	gap: 3px var(--space-l);
+	margin: var(--space-sNudge) 0 0;
+}
+
+.app-umbrella-hovercard__rows dt {
+	color: var(--color-fg-secondary);
+}
+
+.app-umbrella-hovercard__rows dd {
+	margin: 0;
+	word-break: break-word;
+}
+
+.app-umbrella-hovercard__hint {
+	margin-top: var(--space-sNudge);
+	color: var(--color-fg-tertiary);
+	font-size: var(--font-size-100);
+}
+
+/* --------------------------------------------------------------------------
+   Compact org chart (Tree view) — toggle and hover effects
+   -------------------------------------------------------------------------- */
+
+.app-compact-node:hover rect:first-of-type {
+	filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.12));
+}
+
+/* --------------------------------------------------------------------------
+   Tree legend (shared: project detail + program detail)
+   -------------------------------------------------------------------------- */
+
+.app-tree-legend {
+	display: flex;
+	align-items: center;
+	gap: var(--space-l);
+	flex-wrap: wrap;
+}
+
+.app-tree-legend__item {
+	display: flex;
+	align-items: center;
+	gap: var(--space-xs);
+}
+
+.app-tree-legend__dot {
+	width: 12px;
+	height: 12px;
+	border-radius: var(--radius-full, 50%);
+	flex-shrink: 0;
+}
+
+.app-tree-legend__dot--program {
+	background: var(--color-brand-primary);
+}
+
+.app-tree-legend__dot--project {
+	background: var(--color-bg-base);
+	border: 1.5px solid var(--color-stroke-strong);
+}
+
+.app-tree-legend__dot--current {
+	background: var(--color-bg-base);
+	border: 2.5px solid var(--color-fg-primary);
+	box-shadow: 0 0 0 2px var(--color-stroke-strong);
+}
+
+.app-tree-legend__label {
+	font-size: var(--font-size-200);
+	color: var(--color-fg-secondary);
+}
+
+/* --------------------------------------------------------------------------
+   Indented tree rows — hover row highlight via CSS (SVG fill is set inline)
+   -------------------------------------------------------------------------- */
+
+/* no extra CSS needed; hover rect fill handled in JS */
+
 /* ==========================================================================
    Field Hint
    Muted caption shown below a field label or section heading.
@@ -1465,6 +1752,25 @@ select:focus-visible {
 	color: var(--app-text-muted);
 	margin-top: var(--space-xs);
 	margin-bottom: var(--space-sNudge);
+}
+
+/* ==========================================================================
+   Labeled field + hint wrapper (createLabeledField with description arg)
+   The outer wrapper carries the rhythm margin; the inner FieldLabel and hint
+   receive 0 bottom-margin so the spacing is not doubled.
+   ========================================================================== */
+
+.app-labeled-field-wrap {
+	margin-bottom: 0.75rem;
+}
+
+.app-labeled-field-wrap > .app-labeled-field {
+	margin-bottom: 0;
+}
+
+.app-labeled-field-wrap > .app-field-hint {
+	margin-top: var(--space-xs);
+	margin-bottom: 0;
 }
 
 /* ==========================================================================
@@ -1635,5 +1941,80 @@ select:focus-visible {
 	display: flex;
 	justify-content: flex-end;
 	margin-top: var(--space-l);
+}
+
+/* ==========================================================================
+   GDPR classification description block
+   Shown below the GDPR ComboBox in wizard Step 2 and the Edit tab.
+   ========================================================================== */
+
+.app-gdpr-description {
+	margin-top: var(--space-sNudge);
+	padding: var(--space-sNudge) var(--space-l);
+	background: var(--app-surface-sunken);
+	border-radius: var(--radius-md);
+	border-left: var(--stroke-thickest) solid var(--app-border);
+}
+
+/* Collapsed state: one-line preview of the definition */
+.app-gdpr-description__summary {
+	font-size: var(--font-size-200);
+	color: var(--app-fg-muted);
+	margin: 0 0 var(--space-xs) 0;
+	line-height: 1.4;
+}
+
+/* Expanded state: introductory sentence */
+.app-gdpr-description__intro {
+	font-size: var(--font-size-200);
+	color: var(--app-fg-muted);
+	margin: 0 0 var(--space-sNudge) 0;
+	line-height: 1.4;
+}
+
+/* Expanded state: each detail row stacks label above value (single column) */
+.app-gdpr-description__row {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-xs);
+	margin-top: var(--space-sNudge);
+}
+
+.app-gdpr-description__label {
+	font-size: var(--font-size-200);
+	font-weight: var(--font-weight-semibold);
+	color: var(--app-fg-muted);
+	text-transform: uppercase;
+	letter-spacing: 0.02em;
+}
+
+.app-gdpr-description__value {
+	font-size: var(--font-size-200);
+	color: var(--app-fg-muted);
+	line-height: 1.4;
+}
+
+/* Show/Hide details toggle -- rendered as a Container (div) with role="button".
+   No SPARC Button used here to avoid overriding nofbiz__button internals. */
+.app-gdpr-description__toggle,
+.nofbiz__button.app-gdpr-description__toggle {
+	display: inline-block;
+	background: none;
+	border: none;
+	padding: 0;
+	font-family: inherit;
+	font-size: var(--font-size-200);
+	font-weight: inherit;
+	line-height: inherit;
+	color: var(--app-primary);
+	cursor: pointer;
+	margin-top: var(--space-xs);
+	text-decoration: underline;
+}
+.app-gdpr-description__toggle:focus-visible,
+.nofbiz__button.app-gdpr-description__toggle:focus-visible {
+	outline: var(--stroke-thin) solid var(--color-focus-outer);
+	outline-offset: 2px;
+	border-radius: var(--radius-sm);
 }
 

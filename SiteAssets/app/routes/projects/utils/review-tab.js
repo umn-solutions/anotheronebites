@@ -4,6 +4,7 @@ import {
 import { LIST_PROJECTS } from '../../../utils/constants.js'
 import { createLabeledField, createFormSection, validatedField } from '../../../utils/form-helpers.js'
 import { canPerformAction } from '../../../utils/access-control.js'
+import { getFieldHint } from '../../../utils/field-descriptions.js'
 
 // NPS scores can be negative and fractional (e.g. -12.5, 67.98, 8).
 // Empty string is allowed (field is optional).
@@ -61,7 +62,9 @@ export function createReviewTab({ project, siteApi, uuid, effectiveRole }) {
 
   const npsVF = validatedField(
     'NPS Score',
-    new TextInput(npsField, { placeholder: 'e.g. 67.98, 8, or -12.5' })
+    new TextInput(npsField, { placeholder: 'e.g. 67.98, 8, or -12.5' }),
+    false,
+    getFieldHint('project.review', 'npsScore'),
   )
 
   const saveBtn = new Button('Save review', {
@@ -110,7 +113,7 @@ export function createReviewTab({ project, siteApi, uuid, effectiveRole }) {
       createLabeledField('Comments', new TextArea(commentsField, {
         placeholder: 'Summarise outcomes, lessons learned, and team performance...',
         rows: 5
-      })),
+      }), false, getFieldHint('project.review', 'reviewComments')),
       new Container([saveBtn], { class: 'app-review-actions' })
     ])
   ])

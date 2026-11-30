@@ -1,16 +1,18 @@
 import {
   View, Container, Text, TextInput, TextArea, DateInput, Button, FormField,
-  Dialog, Toast, generateUUIDv4, CurrentUser, ComboBox, Router
+  Dialog, Toast, CurrentUser, ComboBox, Router
 } from '../../../libs/nofbiz/nofbiz.base.js'
 import { LIST_PROJECTS, LIST_PROJECT_UPDATES, isProjectClosed, PROJECT_STATUS_COMPLETED } from '../../../utils/constants.js'
 import { createLabeledField, validatedField } from '../../../utils/form-helpers.js'
+import { getFieldHint } from '../../../utils/field-descriptions.js'
 import { canPerformAction, canCloseProject } from '../../../utils/access-control.js'
 import { styleAfterRender } from '../../../utils/dynamic-style.js'
 import { createDeleteAction } from '../../../utils/delete-entity.js'
+import { getMondayLabel, UPDATE_TAG_OPTIONS, buildUpdatePayload } from '../../../utils/update-payload-builder.js'
 
 // Tag options for project updates. Stored as a plain string on the update record.
 // All existing updates without a Tag field default to 'Update' on display.
-const UPDATE_TAGS = ['Update', 'Milestone', 'Risk', 'Decision']
+const UPDATE_TAGS = UPDATE_TAG_OPTIONS
 
 // Marker colour ramp by entry age index (newest = index 0 gets primary green)
 const MARKER_RAMP = ['#00965E', '#39A87B', '#6ABB97', '#8BC8AA', '#8BC8AA']
@@ -25,22 +27,6 @@ const TAG_CLASS = {
 
 function markerColor(index) {
   return MARKER_RAMP[Math.min(index, MARKER_RAMP.length - 1)]
-}
-
-/**
- * Returns 'Week DD/MM' where DD/MM is the Monday of the current week (local time).
- * Called each time the new update dialog opens so a long-open page still returns
- * the correct week even after midnight.
- */
-function getMondayLabel() {
-  const now = new Date()
-  const day = now.getDay() // 0 = Sunday, 1 = Monday, ..., 6 = Saturday
-  const daysSinceMonday = day === 0 ? 6 : day - 1
-  const mon = new Date(now)
-  mon.setDate(now.getDate() - daysSinceMonday)
-  const dd = String(mon.getDate()).padStart(2, '0')
-  const mm = String(mon.getMonth() + 1).padStart(2, '0')
-  return `Week ${dd}/${mm}`
 }
 
 
@@ -252,9 +238,9 @@ export function createUpdatesTab({ project, updates: initialUpdates, siteApi, uu
     descriptionField.value = ''
     updateTagField.value = 'Update'
     errorSummary.children = []
-    titleVF = validatedField('Title', new TextInput(updateTitleField, { placeholder: 'Short headline' }), true)
-    descVF  = validatedField('Description', new TextArea(descriptionField, { placeholder: 'Describe what changed...', rows: 5 }), true)
-    tagVF   = validatedField('Tag', new ComboBox(updateTagField, UPDATE_TAGS, { allowFiltering: false }))
+    titleVF = validatedField('Title', new TextInput(updateTitleField, { placeholder: 'Short headline' }), true, getFieldHint('project.log', 'updateTitle'))
+    descVF  = validatedField('Description', new TextArea(descriptionField, { placeholder: 'Describe what changed...', rows: 5 }), true, getFieldHint('project.log', 'updateDescription'))
+    tagVF   = validatedField('Tag', new ComboBox(updateTagField, UPDATE_TAGS, { allowFiltering: false }), false, getFieldHint('project.log', 'tag'))
     inputsContainer.children = [titleVF.node, descVF.node, tagVF.node]
   }
 
@@ -301,21 +287,19 @@ export function createUpdatesTab({ project, updates: initialUpdates, siteApi, uu
           return
         }
 
-        const updateUuid = generateUUIDv4()
         const currentUser = new CurrentUser()
         const tagVal = typeof updateTagField.value === 'object'
           ? (updateTagField.value.value || 'Update')
           : (updateTagField.value || 'Update')
-        await siteApi.list(LIST_PROJECT_UPDATES).createItem({
-          Title: updateTitleField.value,
-          UUID: updateUuid,
-          ProjectUUID: uuid,
-          Tag: tagVal,
-          Description: descriptionField.value,
-          UpdateDate: new Date().toISOString().split('T')[0],
-          SubmittedBy: { email: currentUser.get('email'), displayName: currentUser.get('displayName') },
-          SubmittedByEmail: currentUser.get('email')
+        const updatePayload = buildUpdatePayload({
+          projectUuid: uuid,
+          updateDate: new Date().toISOString().split('T')[0],
+          title: updateTitleField.value,
+          tag: tagVal,
+          description: descriptionField.value,
+          submittedBy: { email: currentUser.get('email'), displayName: currentUser.get('displayName') },
         })
+        await siteApi.list(LIST_PROJECT_UPDATES).createItem(updatePayload)
         loading.success('Update posted')
         newUpdateDialog.close()
         updates = await siteApi.list(LIST_PROJECT_UPDATES).getItems({ ProjectUUID: uuid })
@@ -406,7 +390,7 @@ export function createUpdatesTab({ project, updates: initialUpdates, siteApi, uu
         ),
         createLabeledField('Close Date', new Container([
           new DateInput(closeDateField, { format: 'yyyy-mm-dd' })
-        ], { class: 'app-close-date-field' })),
+        ], { class: 'app-close-date-field' }), false, getFieldHint('project.log', 'closeDate')),
         new Container([cancelCloseBtn, confirmCloseBtn], { class: 'app-modal-actions' })
       ]
     })

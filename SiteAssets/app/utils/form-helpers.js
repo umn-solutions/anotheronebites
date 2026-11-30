@@ -1,5 +1,7 @@
-import { Container, FieldLabel, Text, Button, TextInput, PeoplePicker, ComboBox, FormField } from '../libs/nofbiz/nofbiz.base.js'
+import { Container, FieldLabel, Text, Button, TextInput, PeoplePicker, ComboBox, FormField, Toast } from '../libs/nofbiz/nofbiz.base.js'
 import { getSubCategoryOptions } from './definitions.js'
+import { GDPR_DESCRIPTIONS } from './constants.js'
+import { FIELD_HINTS } from './field-descriptions.js'
 
 /**
  * Normalize a Sponsor-style project field value into a UserIdentity array.
@@ -21,15 +23,23 @@ export function toIdentityList(raw) {
 
 /**
  * Wraps a FieldLabel around an input component.
- * FieldLabel natively handles label-to-input association, so no Container needed.
+ * When description is provided, returns a Container([FieldLabel, hint]) so the
+ * hint appears directly below the input. Without description, returns the FieldLabel
+ * directly (no extra wrapper, same as before).
  * @param {string} labelText - Display label
  * @param {HTMDElement} inputComponent - The form component to label
  * @param {boolean} [required=false] - Appends ' *' to label when true
- * @returns {FieldLabel}
+ * @param {string|null} [description=null] - Muted hint shown below the input
+ * @returns {FieldLabel|Container}
  */
-export function createLabeledField(labelText, inputComponent, required = false) {
+export function createLabeledField(labelText, inputComponent, required = false, description = null) {
   const label = required ? labelText + ' *' : labelText
-  return new FieldLabel(label, inputComponent, { class: 'app-labeled-field' })
+  const fieldLabel = new FieldLabel(label, inputComponent, { class: 'app-labeled-field' })
+  if (!description) return fieldLabel
+  return new Container([
+    fieldLabel,
+    new Text(description, { type: 'p', class: 'app-field-hint' }),
+  ], { class: 'app-labeled-field-wrap' })
 }
 
 /**
@@ -105,12 +115,13 @@ export function optionToUserIdentity(opt) {
  * @param {string} labelText - Display label
  * @param {HTMDNode} inputComponent - The form component to label
  * @param {boolean} [required=false] - Appends ' *' to label when true
+ * @param {string|null} [description=null] - Muted hint shown below the input (forwarded to createLabeledField)
  * @returns {{ node: Container, setError: (text: string|null) => void }}
  */
-export function validatedField(labelText, inputComponent, required = false) {
+export function validatedField(labelText, inputComponent, required = false, description = null) {
   const msg = new Container([], { class: 'app-field__error' })
   const wrap = new Container([
-    createLabeledField(labelText, inputComponent, required),
+    createLabeledField(labelText, inputComponent, required, description),
     msg
   ], { class: 'app-field' })
   return {
@@ -140,7 +151,7 @@ export function buildSubCategoryChildren(field, options, { disabled = false } = 
       allowFiltering: false,
       placeholder: 'Select sub category',
       isDisabled: disabled,
-    })),
+    }), false, FIELD_HINTS['project.charter'].subCategory),
   ]
 }
 
@@ -237,10 +248,10 @@ export function bindSubCategoryToCategory({ categoryField, subCategoryField, con
  * @param {string} labelText - Display label
  * @param {FormField} formField - FormField whose value is UserIdentity[]
  * @param {boolean} [required=false] - Appends ' *' to label when true
- * @param {{ disabled?: boolean }} [opts] - options; set disabled:true to make read-only
- * @returns {FieldLabel}
+ * @param {{ disabled?: boolean, description?: string|null }} [opts] - options; set disabled:true to make read-only
+ * @returns {FieldLabel|Container}
  */
-export function createMultiPersonPicker(labelText, formField, required = false, { disabled = false } = {}) {
+export function createMultiPersonPicker(labelText, formField, required = false, { disabled = false, description = null } = {}) {
   const pickerField = new FormField({ value: '' })
   const picker = new PeoplePicker(pickerField, { placeholder: 'Search for a person', isDisabled: disabled })
   const listContainer = new Container([], { class: 'app-multi-person-list' })
@@ -283,7 +294,7 @@ export function createMultiPersonPicker(labelText, formField, required = false, 
     picker.instance?.find('input').trigger('blur')
   })
 
-  return createLabeledField(labelText, new Container([picker, listContainer]), required)
+  return createLabeledField(labelText, new Container([picker, listContainer]), required, description)
 }
 
 /**
@@ -292,10 +303,10 @@ export function createMultiPersonPicker(labelText, formField, required = false, 
  * @param {string} labelText - Display label
  * @param {FormField} formField - FormField whose value is {value, type}[]
  * @param {string[]} targetValueTypes - Dataset for the type ComboBox
- * @param {{ disabled?: boolean }} [opts] - options; set disabled:true to make read-only
- * @returns {FieldLabel}
+ * @param {{ disabled?: boolean, description?: string|null }} [opts] - options; set disabled:true to make read-only
+ * @returns {FieldLabel|Container}
  */
-export function createMultiTargetValuePicker(labelText, formField, targetValueTypes, { disabled = false } = {}) {
+export function createMultiTargetValuePicker(labelText, formField, targetValueTypes, { disabled = false, description = null } = {}) {
   const valueField = new FormField({ value: '' })
   const typeField = new FormField({ value: '' })
   const valueInput = new TextInput(valueField, { placeholder: 'Amount', isDisabled: disabled })
@@ -343,7 +354,7 @@ export function createMultiTargetValuePicker(labelText, formField, targetValueTy
 
   const inputRow = new Container([valueInput, typeCombo, addBtn], { class: 'app-target-value-input-row' })
 
-  return createLabeledField(labelText, new Container([inputRow, listContainer]))
+  return createLabeledField(labelText, new Container([inputRow, listContainer]), false, description)
 }
 
 /**
@@ -353,10 +364,10 @@ export function createMultiTargetValuePicker(labelText, formField, targetValueTy
  * @param {FormField} formField - FormField whose value is UserIdentity[]
  * @param {Array<{label: string, value: {email: string, displayName: string}}>} options - Pre-built options from group members
  * @param {boolean} [required=false] - Appends ' *' to label when true
- * @param {{ disabled?: boolean }} [opts] - options; set disabled:true to make read-only
- * @returns {FieldLabel}
+ * @param {{ disabled?: boolean, description?: string|null }} [opts] - options; set disabled:true to make read-only
+ * @returns {FieldLabel|Container}
  */
-export function createGroupMemberPicker(labelText, formField, options, required = false, { disabled = false } = {}) {
+export function createGroupMemberPicker(labelText, formField, options, required = false, { disabled = false, description = null } = {}) {
   const pickerField = new FormField({ value: '' })
   const combo = new ComboBox(pickerField, options, { allowFiltering: true, placeholder: 'Select a member', isDisabled: disabled })
   const listContainer = new Container([], { class: 'app-multi-person-list' })
@@ -398,5 +409,114 @@ export function createGroupMemberPicker(labelText, formField, options, required 
     pickerField.value = ''
   })
 
-  return createLabeledField(labelText, new Container([combo, listContainer]), required)
+  return createLabeledField(labelText, new Container([combo, listContainer]), required, description)
+}
+
+/**
+ * Validate a list of required fields; on the first failure shows a Toast and
+ * focuses the input, then returns true (blocked). Returns false when all pass.
+ *
+ * Each check: { field: FormField, label: string, test?: (value) => boolean }
+ * Default test: value is non-null/non-empty-string.
+ *
+ * @param {Array<{field: FormField, label: string, test?: Function}>} checks
+ * @returns {boolean} true when a required field is missing (caller should return)
+ */
+export function focusFirstRequired(checks) {
+  for (const { field, label, test } of checks) {
+    const val = field.value
+    const missing = test
+      ? !test(val)
+      : !val || (typeof val === 'string' && !val.trim())
+    if (missing) {
+      Toast.error(`${label} is required`, { duration: 4000, autoClose: true })
+      field.focusOnInput?.()
+      return true
+    }
+  }
+  return false
+}
+
+const GDPR_INTRO = 'Please select the appropriate category for the data you are processing. Refer to the definitions and examples below to ensure correct classification.'
+
+/**
+ * Returns a reactive Container that shows the GDPR classification description
+ * for the currently selected option, updating live as the selection changes.
+ * Collapsed by default: shows only the definition + a "Show details" toggle.
+ * Expanded: shows the full intro, stacked label/value rows, and "Hide details".
+ * The intro sentence is only visible in the expanded state.
+ * Subscription is on gdprField (route-owned) and clears when that field is
+ * disposed during route teardown -- no additional cleanup needed.
+ *
+ * @param {FormField} gdprField - The GDPR classification FormField
+ * @returns {Container}
+ */
+export function createGdprDescriptionBlock(gdprField) {
+  const block = new Container([], { class: 'app-gdpr-description' })
+  let isExpanded = false
+
+  function getSelectedValue(val) {
+    return (typeof val === 'object' && val?.value) ? val.value : (val || '')
+  }
+
+  function makeRow(label, value) {
+    return new Container([
+      new Text(label, { type: 'span', class: 'app-gdpr-description__label' }),
+      new Text(value, { type: 'span', class: 'app-gdpr-description__value' }),
+    ], { class: 'app-gdpr-description__row' })
+  }
+
+  function render() {
+    const selectedValue = getSelectedValue(gdprField.value)
+    const desc = selectedValue ? GDPR_DESCRIPTIONS[selectedValue] : null
+
+    if (!desc) {
+      block.children = []
+      return
+    }
+
+    // Non-SPARC-button toggle: Container acts as an accessible clickable element.
+    // A native <button> is not available via Container's `as` prop (supported tags
+    // are structural elements only), so we use a div with role="button" + tabIndex.
+    const toggleLabel = isExpanded ? 'Hide details' : 'Show details'
+    const handleToggle = () => {
+      isExpanded = !isExpanded
+      render()
+    }
+    // Use SPARC Button so the element is a semantic <button> with native keyboard
+    // access (Enter triggers click) and correct implicit tabindex/role. No manual
+    // tabindex/role attr calls or keydown handlers needed.
+    const toggleEl = new Button(toggleLabel, {
+      class: 'app-gdpr-description__toggle',
+      onClickHandler: handleToggle,
+      throttle: false,
+    })
+
+    if (!isExpanded) {
+      block.children = [
+        new Text(desc.definition, { type: 'p', class: 'app-gdpr-description__summary' }),
+        toggleEl,
+      ]
+      return
+    }
+
+    // Expanded: intro + stacked label/value rows + toggle
+    const rows = [makeRow('Definition', desc.definition)]
+    if (desc.subCategories) rows.push(makeRow('Sub-categories', desc.subCategories))
+    if (desc.examples) rows.push(makeRow('Examples', desc.examples))
+
+    block.children = [
+      new Text(GDPR_INTRO, { type: 'p', class: 'app-gdpr-description__intro' }),
+      ...rows,
+      toggleEl,
+    ]
+  }
+
+  gdprField.subscribe((_val) => {
+    isExpanded = false
+    render()
+  })
+  render()
+
+  return block
 }

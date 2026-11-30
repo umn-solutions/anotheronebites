@@ -7,8 +7,10 @@ import { LIST_PROGRAMS, LIST_PROJECTS } from '../../../utils/constants.js'
 import { createDeleteAction, splitUuids } from '../../../utils/delete-entity.js'
 import { fetchAllDelegations, filterProjectsByAccess, deriveUserScopes, isScopeOrCreatorVisible } from '../../../utils/access-control.js'
 import { createUmbrellaPicker, seedUmbrellaCurrent } from '../../../utils/umbrella-picker.js'
-import { createLabeledField, createFormSection, createMultiPersonPicker, userIdentityToOption, optionToUserIdentity, comboValue } from '../../../utils/form-helpers.js'
-import { buildTreeData, renderTreeViz } from '../../../utils/tree-viz.js'
+import { createLabeledField, createFormSection, createMultiPersonPicker, optionToUserIdentity, comboValue, resetPeoplePickerToStored } from '../../../utils/form-helpers.js'
+import { getFieldHint } from '../../../utils/field-descriptions.js'
+import { buildTreeData } from '../../../utils/tree-viz.js'
+import { createUmbrellaViews } from '../../../utils/umbrella-views.js'
 import { styleAfterRender } from '../../../utils/dynamic-style.js'
 import { loadScopes, getScopeOptions } from '../../../utils/scopes.js'
 
@@ -348,7 +350,7 @@ export default defineRoute(async (config) => {
   const overviewTab = new View([overviewBody])
 
   // ----------------------------------------------------------------
-  // Tab 2: Umbrella View (D3 tree visualization) — unchanged
+  // Tab 2: Umbrella View -- three views: Tree, Bubble, Indented
   // ----------------------------------------------------------------
 
   const taggedPrograms = allPrograms.map(p => ({ ...p, _type: 'program' }))
@@ -356,16 +358,25 @@ export default defineRoute(async (config) => {
   const allNodes = [...taggedPrograms, ...taggedProjects]
   const currentNodeTagged = { ...program, _type: 'program' }
 
-  const treeMountId = 'tree-mount-prog-' + uuid
-  const treeMountContainer = new Container([], { class: 'app-tree-mount', id: treeMountId })
-  let treeCleanup = null
+  const treeData = buildTreeData(currentNodeTagged, allNodes)
+  const umbrellaViews = createUmbrellaViews({
+    treeData,
+    onNodeClick(node) {
+      if (node.isCurrent) return
+      if (node.type === 'program') {
+        Router.navigateTo('programs/detail', { query: { uuid: node.id } })
+      } else {
+        Router.navigateTo('projects/detail', { query: { uuid: node.id } })
+      }
+    }
+  })
 
   const umbrellaTab = new View([
     new Container([
       new Text('Umbrella Structure', { type: 'h3', class: 'app-section-heading' }),
       new Text('Click a node to navigate to it.', { type: 'p', class: 'app-tree-hint' }),
-      treeMountContainer
-    ], { class: 'app-umbrella-panel' })
+      umbrellaViews.panel
+    ], { class: 'app-prog-umbrella-wrapper' })
   ])
 
   // ----------------------------------------------------------------
@@ -374,7 +385,7 @@ export default defineRoute(async (config) => {
 
   const programNameField = new FormField({ value: program.Title || '' })
   const contextEditField = new FormField({ value: program.Context || '' })
-  const sponsorEditField = new FormField({ value: userIdentityToOption(program.ProgramSponsor) || '' })
+  const sponsorEditField = new FormField({ value: '' })
   const stakeholdersEditField = new FormField({ value: program.Stakeholders || [] })
   const umbrellaEditField = new FormField({ value: umbrellaCurrent || '' })
   const pmScopeEditField = new FormField({ value: program.PMScope || '' })
@@ -468,14 +479,18 @@ export default defineRoute(async (config) => {
   const umbrellaPickerEdit = createUmbrellaPicker(umbrellaEditField, umbrellaCtx)
   seedUmbrellaCurrent(umbrellaPickerEdit, umbrellaEditField, umbrellaCurrent)
 
+  // Sponsor picker -- named ref required for resetPeoplePickerToStored to seed the display
+  const sponsorEditPicker = new PeoplePicker(sponsorEditField, { placeholder: 'Select sponsor' })
+  resetPeoplePickerToStored(sponsorEditPicker, sponsorEditField, program.ProgramSponsor)
+
   const editTab = new View([
     createFormSection('Program Details', [
-      createLabeledField('Program Name', new TextInput(programNameField), true),
-      createLabeledField('Context', new TextArea(contextEditField)),
-      createLabeledField('Umbrella Project', umbrellaPickerEdit),
-      createLabeledField('Program Sponsor', new PeoplePicker(sponsorEditField, { placeholder: 'Select sponsor' })),
-      createMultiPersonPicker('Stakeholders', stakeholdersEditField),
-      createLabeledField('PM Scope', new ComboBox(pmScopeEditField, pmScopeOptions, { allowFiltering: false, placeholder: 'Select PM Scope' })),
+      createLabeledField('Program Name', new TextInput(programNameField), true, getFieldHint('program', 'programName')),
+      createLabeledField('Context', new TextArea(contextEditField), false, getFieldHint('program', 'context')),
+      createLabeledField('Umbrella Project', umbrellaPickerEdit, false, getFieldHint('program', 'umbrellaProject')),
+      createLabeledField('Program Sponsor', sponsorEditPicker, false, getFieldHint('program', 'sponsor')),
+      createMultiPersonPicker('Stakeholders', stakeholdersEditField, false, { description: getFieldHint('program', 'stakeholders') }),
+      createLabeledField('PM Scope', new ComboBox(pmScopeEditField, pmScopeOptions, { allowFiltering: false, placeholder: 'Select PM Scope' }), false, getFieldHint('program', 'pmScope')),
     ]),
     new Container([
       saveEditBtn,
@@ -496,24 +511,9 @@ export default defineRoute(async (config) => {
     {
       onTabChangeHandler: (tab) => {
         if (tab.key === 'umbrella') {
-          setTimeout(() => {
-            if (treeCleanup) { treeCleanup(); treeCleanup = null }
-            const el = document.getElementById(treeMountId)
-            if (el) {
-              const treeData = buildTreeData(currentNodeTagged, allNodes)
-              treeCleanup = renderTreeViz(el, treeData, (node) => {
-                if (node.isCurrent) return
-                if (node.type === 'program') {
-                  Router.navigateTo('programs/detail', { query: { uuid: node.id } })
-                } else {
-                  Router.navigateTo('projects/detail', { query: { uuid: node.id } })
-                }
-              })
-            }
-          }, 0)
-        } else if (treeCleanup) {
-          treeCleanup()
-          treeCleanup = null
+          umbrellaViews.onActivate()
+        } else {
+          umbrellaViews.onDeactivate()
         }
       }
     }

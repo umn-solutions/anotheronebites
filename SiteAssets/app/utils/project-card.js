@@ -4,6 +4,7 @@ import {
 	Container,
 	Router,
 } from "../libs/nofbiz/nofbiz.base.js";
+import { accessBadgeModifier, accessLevelLabel } from "./display-helpers.js";
 
 export function statusClass(status) {
 	const key = (status || "").toLowerCase().replace(/\s+/g, "-");
@@ -44,10 +45,11 @@ function initials(name) {
  * @param {string}   opts.entryClass    CSS modifier for the entry pill (e.g. "app-result-card__pill--project")
  * @param {string}   [opts.umbrella]    Umbrella program/project name shown as overline above the title
  * @param {string}   [opts.pmScope]     PM scope name shown as scope pill when non-empty
+ * @param {string}   [opts.accessLevel] Project access level pill (projects only; omit for programs/proposals)
  * @param {string}   extraClass         Additional CSS class on the card root
  * @param {Function} onClick
  */
-function createResultCard({ title, status, pm, description, type, entryType, entryClass, umbrella, pmScope }, extraClass, onClick) {
+function createResultCard({ title, status, pm, description, type, entryType, entryClass, umbrella, pmScope, accessLevel }, extraClass, onClick) {
 	const pmName = pm || "";
 
 	// Left stack: optional umbrella overline above the title
@@ -107,6 +109,14 @@ function createResultCard({ title, status, pm, description, type, entryType, ent
 			new Text(pmScope, { type: "span", class: "app-result-card__pill app-result-card__pill--scope" }),
 		);
 	}
+	if (accessLevel) {
+		footerChildren.push(
+			new Text(accessLevelLabel(accessLevel), {
+				type: "span",
+				class: `app-result-card__pill ${accessBadgeModifier(accessLevel)}`,
+			}),
+		);
+	}
 	const footerRow = new Container(footerChildren, {
 		class: "app-result-card__footer",
 	});
@@ -152,6 +162,8 @@ export function createProjectCard(project) {
 			entryClass: "app-result-card__pill--project",
 			umbrella: project.UmbrellaProgram || "",
 			pmScope: project.PMScope || "",
+			// Always show access level on project cards; treat missing as NoRestriction
+			accessLevel: project.AccessLevel || "NoRestriction",
 		},
 		"app-result-card--project",
 		() => Router.navigateTo("projects/detail", { query: { uuid: project.UUID } }),

@@ -12,9 +12,11 @@ import { createEditTab } from '../utils/edit-tab.js'
 import { createAccessTab } from '../utils/access-tab.js'
 import { createCapacityTab } from '../utils/capacity-tab.js'
 import { statusClass } from '../../../utils/project-card.js'
-import { resolveEffectiveRole, filterProjectsByAccess, fetchAllDelegations, deriveUserScopes, canPerformAction, canDeleteProject } from '../../../utils/access-control.js'
+import { accessBadgeModifier, accessLevelLabel } from '../../../utils/display-helpers.js'
+import { resolveEffectiveRole, filterProjectsByAccess, fetchAllDelegations, deriveUserScopes, canPerformAction, canDeleteProject, canChangeProjectRole } from '../../../utils/access-control.js'
 import { createUmbrellaPicker, seedUmbrellaCurrent } from '../../../utils/umbrella-picker.js'
-import { buildTreeData, renderTreeViz } from '../../../utils/tree-viz.js'
+import { buildTreeData } from '../../../utils/tree-viz.js'
+import { createUmbrellaViews } from '../../../utils/umbrella-views.js'
 import { toIdentityList } from '../../../utils/form-helpers.js'
 
 export default defineRoute(async (config) => {
@@ -190,6 +192,8 @@ export default defineRoute(async (config) => {
     createUmbrellaPicker, seedUmbrellaCurrent, resolveUmbrellaOption,
     subCategoryMap: defs.subCategoryMap,
     isClosed,
+    userEmail: user.get('email'),
+    siteAccessLevel: user.accessLevel,
     onProjectSaved: (fresh) => {
       // Refresh sidebar, header title, status badge, and Overview tab from saved data.
       // project is mutated in-place by the save handler before this callback fires,
@@ -204,7 +208,7 @@ export default defineRoute(async (config) => {
   })
 
   // ------------------------------------------------------------------
-  // Umbrella View (3c)
+  // Umbrella View (3c) -- three views: Tree, Bubble, Indented
   // ------------------------------------------------------------------
 
   const taggedPrograms = programs.map(p => ({ ...p, _type: 'program' }))
@@ -212,35 +216,28 @@ export default defineRoute(async (config) => {
   const allNodes = [...taggedPrograms, ...taggedProjects]
   const currentNodeTagged = { ...project, _type: 'project' }
 
-  const treeMountId = 'tree-mount-' + uuid
-  const treeMountContainer = new Container([], { class: 'app-tree-mount', id: treeMountId })
-  let treeCleanup = null
-
-  // Legend (Program = wash chip, Project = white chip)
-  const treeLegend = new Container([
-    new Container([
-      new Text('', { type: 'span', class: 'app-tree-legend__dot app-tree-legend__dot--program' }),
-      new Text('Program', { type: 'span', class: 'app-tree-legend__label' })
-    ], { class: 'app-tree-legend__item' }),
-    new Container([
-      new Text('', { type: 'span', class: 'app-tree-legend__dot app-tree-legend__dot--project' }),
-      new Text('Project', { type: 'span', class: 'app-tree-legend__label' })
-    ], { class: 'app-tree-legend__item' })
-  ], { class: 'app-tree-legend' })
+  const treeData = buildTreeData(currentNodeTagged, allNodes)
+  const umbrellaViews = createUmbrellaViews({
+    treeData,
+    onNodeClick(node) {
+      if (node.isCurrent) return
+      if (node.type === 'program') {
+        Router.navigateTo('programs/detail', { query: { uuid: node.id } })
+      } else {
+        Router.navigateTo('projects/detail', { query: { uuid: node.id } })
+      }
+    }
+  })
 
   const umbrellaTab = new View([
     new Container([
       new Container([
-        new Container([
-          new Text('Umbrella structure', { type: 'h3', class: 'app-section-card__heading' }),
-          treeLegend
-        ], { class: 'app-section-card__heading-row app-section-card__heading-row--spaced' }),
+        new Text('Umbrella structure', { type: 'h3', class: 'app-section-card__heading' }),
         new Text('Click a node to navigate to it. This project is highlighted.', {
-          type: 'p',
-          class: 'app-tree-hint'
+          type: 'p', class: 'app-tree-hint'
         }),
-        treeMountContainer
-      ], { class: 'app-section-card app-umbrella-panel' })
+        umbrellaViews.panel
+      ], { class: 'app-section-card' })
     ])
   ])
 
@@ -285,24 +282,9 @@ export default defineRoute(async (config) => {
     {
       onTabChangeHandler: (tab) => {
         if (tab.key === 'umbrella') {
-          setTimeout(() => {
-            if (treeCleanup) { treeCleanup(); treeCleanup = null }
-            const el = document.getElementById(treeMountId)
-            if (el) {
-              const treeData = buildTreeData(currentNodeTagged, allNodes)
-              treeCleanup = renderTreeViz(el, treeData, (node) => {
-                if (node.isCurrent) return
-                if (node.type === 'program') {
-                  Router.navigateTo('programs/detail', { query: { uuid: node.id } })
-                } else {
-                  Router.navigateTo('projects/detail', { query: { uuid: node.id } })
-                }
-              })
-            }
-          }, 0)
-        } else if (treeCleanup) {
-          treeCleanup()
-          treeCleanup = null
+          umbrellaViews.onActivate()
+        } else {
+          umbrellaViews.onDeactivate()
         }
       }
     }
@@ -368,6 +350,9 @@ export default defineRoute(async (config) => {
     // A1: P4P PM row — only shown when set (Contributing projects)
     const p4pPmName = resolveDisplayName(proj.P4PPM)
     if (p4pPmName) rows.push(personRow(p4pPmName, 'P4P PM', false))
+    // SPOC row — only shown when set (Contributing projects)
+    const spocName = resolveDisplayName(proj.SPOC)
+    if (spocName) rows.push(personRow(spocName, 'SPOC', false))
     // A2: Sponsor is now a UserIdentity[] (toIdentityList handles legacy single objects)
     const sponsors = toIdentityList(proj.Sponsor)
     sponsors.forEach(s => {
@@ -455,7 +440,12 @@ export default defineRoute(async (config) => {
           import('../../../utils/export-excel.js'),
           siteApi.list(LIST_PROJECT_UPDATES).getItems({ ProjectUUID: uuid }),
         ])
-        await exportProjectToExcel(project, freshUpdates)
+        await exportProjectToExcel(project, freshUpdates, {
+            userEmail: user.get('email'),
+            siteAccessLevel: user.accessLevel,
+            projectDelegations,
+            userScopes,
+          })
         loading.success('Export downloaded')
       } catch (err) {
         console.error('[ExportProject] export failed', err)
@@ -466,6 +456,13 @@ export default defineRoute(async (config) => {
     }
   })
 
+  // Access level badge in the header — always visible, same position as Validated badge
+  const accessLevelValue = project.AccessLevel || 'NoRestriction'
+  const accessPill = new Text(
+    accessLevelLabel(accessLevelValue),
+    { type: 'span', class: `app-status-badge ${accessBadgeModifier(accessLevelValue)}` }
+  )
+
   const headerTitleText = new Text(project.Title, { type: 'h1', class: 'app-record-header__title' })
 
   const recordHeader = new Container([
@@ -475,6 +472,7 @@ export default defineRoute(async (config) => {
       project.Validated === 'true'
         ? new Text('Validated', { type: 'span', class: 'app-status-badge app-validated-badge' })
         : null,
+      accessPill,
       new Text('', { type: 'span', class: 'app-record-header__spacer' }),
       exportBtn,
     ].filter(Boolean), { class: 'app-record-header__title-row' }),

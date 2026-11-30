@@ -1,0 +1,168 @@
+/* ==========================================================================
+   My Drafts route -- route-specific overrides only.
+   Shared tokens and patterns are in css/app.css.
+   ========================================================================== */
+
+/* Page wrapper */
+.app-drafts-page {
+  max-width: var(--app-max-width);
+  margin: 0 auto;
+  padding: var(--space-xxxl) var(--space-xxxl);
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-section-gap);
+}
+
+/* Page header block */
+.app-drafts-header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sNudge);
+  padding-bottom: var(--space-l);
+  border-bottom: var(--stroke-thin) solid var(--app-border);
+}
+
+.app-drafts-header .app-page-title {
+  font-size: var(--font-size-700);
+  font-weight: var(--font-weight-semibold);
+  color: var(--app-fg);
+  margin: 0;
+}
+
+.app-drafts-header .app-page-subtitle {
+  font-size: var(--font-size-300);
+  color: var(--app-fg-muted);
+  margin: 0;
+}
+
+/* Draft list */
+.app-drafts-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sNudge);
+}
+
+/* Single draft row */
+.app-draft-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-l);
+  background: var(--app-surface-base);
+  border: var(--stroke-thin) solid var(--app-border);
+  border-radius: var(--app-card-radius);
+  padding: var(--space-l) var(--space-xxl);
+  box-shadow: var(--app-card-shadow);
+  transition: box-shadow var(--app-transition-fast);
+}
+
+.app-draft-row:hover {
+  box-shadow: var(--app-card-shadow-hover);
+}
+
+.app-draft-row__left {
+  display: flex;
+  align-items: center;
+  gap: var(--space-mNudge);
+  min-width: 0;
+  flex: 1;
+}
+
+.app-draft-row__title {
+  font-size: var(--font-size-400);
+  font-weight: var(--font-weight-semibold);
+  color: var(--app-fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-draft-row__type-wrap {
+  flex-shrink: 0;
+}
+
+/* Draft type pills (Project/Proposal/Program) */
+.app-draft-row__type {
+  display: inline-block;
+  font-size: var(--font-size-200);
+  font-weight: var(--font-weight-semibold);
+  border-radius: var(--radius-xl);
+  padding: 0.15rem 0.5rem;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.app-draft-type--project {
+  background: var(--app-status-progress-bg);
+  color: var(--app-status-progress-fg);
+}
+
+.app-draft-type--proposal {
+  background: var(--app-status-proposal-bg);
+  color: var(--app-status-proposal-fg);
+}
+
+.app-draft-type--program {
+  background: var(--app-status-completed-bg);
+  color: var(--app-status-completed-fg);
+}
+
+.app-draft-row__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sNudge);
+  flex-shrink: 0;
+}
+
+.app-draft-row__date {
+  font-size: var(--font-size-200);
+  color: var(--app-fg-muted);
+  white-space: nowrap;
+}
+
+/* Empty state */
+.app-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 3rem 2rem;
+  gap: var(--space-mNudge);
+}
+
+.app-empty-state__heading {
+  font-size: var(--font-size-400);
+  font-weight: var(--font-weight-semibold);
+  color: var(--app-fg);
+  margin: 0;
+}
+
+.app-empty-state__description {
+  font-size: var(--font-size-300);
+  color: var(--app-fg-muted);
+  margin: 0;
+  max-width: 400px;
+}
+
+/* Responsive adjustments */
+@media (max-width: 600px) {
+  .app-drafts-page {
+    padding: var(--space-l);
+  }
+
+  .app-draft-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-mNudge);
+  }
+
+  .app-draft-row__left {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .app-draft-row__actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}

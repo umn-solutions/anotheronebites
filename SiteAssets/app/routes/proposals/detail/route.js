@@ -4,7 +4,8 @@ import {
 } from '../../../libs/nofbiz/nofbiz.base.js'
 import { LIST_PROPOSALS, QUERY_PARAM_PROPOSAL } from '../../../utils/constants.js'
 import { createDeleteAction } from '../../../utils/delete-entity.js'
-import { createLabeledField, createFormSection, createFormRow, userIdentityToOption, optionToUserIdentity, comboValue } from '../../../utils/form-helpers.js'
+import { createLabeledField, createFormSection, createFormRow, optionToUserIdentity, comboValue, resetPeoplePickerToStored } from '../../../utils/form-helpers.js'
+import { getFieldHint } from '../../../utils/field-descriptions.js'
 import { loadDefinitions } from '../../../utils/definitions.js'
 import { loadScopes, getScopeOptions } from '../../../utils/scopes.js'
 import { statusClass } from '../../../utils/project-card.js'
@@ -102,7 +103,7 @@ export default defineRoute(async (config) => {
   const contextField = new FormField({ value: proposal.Context || '' })
   const projectTypeField = new FormField({ value: proposal.ProjectType || '' })
   const businessLineField = new FormField({ value: proposal.BusinessLine || '' })
-  const sponsorField = new FormField({ value: userIdentityToOption(proposal.Sponsor) || '' })
+  const sponsorField = new FormField({ value: '' })
   const pmScopeField = new FormField({ value: proposal.PMScope || '' })
   const statusField = new FormField({ value: proposal.Status ? { label: proposal.Status, value: proposal.Status } : { label: 'In Progress', value: 'In Progress' } })
 
@@ -143,6 +144,10 @@ export default defineRoute(async (config) => {
     }
   })
 
+  // ---- Sponsor picker -- must be a named ref so resetPeoplePickerToStored can seed it ----
+  const sponsorPicker = new PeoplePicker(sponsorField, { placeholder: 'Select sponsor' })
+  resetPeoplePickerToStored(sponsorPicker, sponsorField, proposal.Sponsor)
+
   // ---- Form section with labeled fields ----
   const formSection = new Container([
     // Heading row
@@ -152,23 +157,26 @@ export default defineRoute(async (config) => {
     ], { class: 'app-create-section__heading-row' }),
     // Context full-width
     new Container([
-      createLabeledField('Context', new TextArea(contextField)),
+      createLabeledField('Context', new TextArea(contextField), false, getFieldHint('proposal', 'context')),
     ], { class: 'app-prop-context-area' }),
     // 2-up: category + business line
     new Container([
-      createLabeledField('Category', new ComboBox(projectTypeField, projectTypes, { allowFiltering: false, allowCreate: true })),
-      createLabeledField('Business line', new ComboBox(businessLineField, businessLines, { allowFiltering: true, allowCreate: true })),
+      createLabeledField('Category', new ComboBox(projectTypeField, projectTypes, { allowFiltering: false, allowCreate: true }), false, getFieldHint('proposal', 'category')),
+      createLabeledField('Business line', new ComboBox(businessLineField, businessLines, { allowFiltering: true, allowCreate: true }), false, getFieldHint('proposal', 'businessLine')),
     ], { class: 'app-create-fields-2up' }),
     // 2-up: sponsor + pm scope
     new Container([
-      createLabeledField('Sponsor', new PeoplePicker(sponsorField, { placeholder: 'Select sponsor' })),
-      createLabeledField('PM scope', new ComboBox(pmScopeField, pmScopeOptions, { allowFiltering: false, placeholder: 'Select PM scope' })),
+      createLabeledField('Sponsor', sponsorPicker, false, getFieldHint('proposal', 'sponsor')),
+      createLabeledField('PM scope', new ComboBox(pmScopeField, pmScopeOptions, { allowFiltering: false, placeholder: 'Select PM scope' }), false, getFieldHint('proposal', 'pmScope')),
     ], { class: 'app-create-fields-2up' }),
     // Status ComboBox
-    createLabeledField('Status', new ComboBox(statusField, projectStatuses, { allowFiltering: false })),
-    // Action row
+    createLabeledField('Status', new ComboBox(statusField, projectStatuses, { allowFiltering: false }), false, getFieldHint('proposal', 'status')),
+    // Action row: delete on left at natural width, convert+save on right
     new Container([
-      ...(deleteTriggerBtn ? [deleteTriggerBtn] : []),
+      new Container(
+        deleteTriggerBtn ? [deleteTriggerBtn] : [],
+        { class: 'app-prop-action-row__left' }
+      ),
       new Container([
         ...(validateBtn ? [validateBtn] : []),
         saveBtn,

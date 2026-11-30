@@ -39,6 +39,9 @@ export const SCHEMA = {
     { title: 'PMScope', indexed: true },
     { title: 'P4PPM' },
     { title: 'P4PPMEmail', indexed: true },
+    { title: 'SPOC' },
+    { title: 'SPOCEmail', indexed: true },
+    { title: 'Impacts', multiline: true },
   ],
 
   Programs: [
@@ -87,10 +90,6 @@ export const SCHEMA = {
     { title: 'IsActive', indexed: true },
   ],
 
-  UserRoles: [
-    { title: 'Roles', multiline: true },
-  ],
-
   ProjectAccess: [
     { title: 'ProjectUUID', indexed: true },
     { title: 'UserEmail', indexed: true },
@@ -107,6 +106,13 @@ export const SCHEMA = {
     { title: 'AllocationPercent' },
     { title: 'UpdatedBy' },
     { title: 'UpdatedByEmail', indexed: true },
+  ],
+
+  Drafts: [
+    { title: 'ItemType', indexed: true },
+    { title: 'Payload', multiline: true },
+    { title: 'SubmittedBy' },
+    { title: 'SubmittedByEmail', indexed: true },
   ],
 };
 

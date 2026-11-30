@@ -1,5 +1,5 @@
 // App identity
-export const APP_NAME = 'Management Platform'
+export const APP_NAME = 'Pivot'
 
 // List Name Constants
 
@@ -23,6 +23,28 @@ export const GDPR_CLASSIFICATIONS = [
   'Non-sensitive Personal Data: Other Information (OPD)',
   'Sensitive Personal Data (SPD)'
 ]
+
+/**
+ * Fixed descriptions for each GDPR classification option.
+ * Keyed by the exact option string from GDPR_CLASSIFICATIONS.
+ */
+export const GDPR_DESCRIPTIONS = {
+  'Contact Information (CPD)': {
+    definition: 'Professional and non-personal information of BNPP employees, BNPP clients (B2C context), or vendors/partners (B2B context).',
+    subCategories: 'Internal contacts, External contacts.',
+    examples: 'Employee name, surname, office email address, office IP address, desk/building location, job title, professional phone number, personal fax number, or personal email address.',
+  },
+  'Non-sensitive Personal Data: Other Information (OPD)': {
+    definition: 'Personal data of individuals that is considered confidential throughout the Group, but is not strictly contact information.',
+    subCategories: 'Identification, Signatures/ID documents, Professional life, Personal life, Economic/Financial information, Payment details, Connection data, Location data, Client relationship data, Unnamed administrative ID numbers, Compliance.',
+    examples: 'Identifier (client number, contract number), CCTV recordings, Signature/scan of ID documents (e.g., passport, national ID card), Living habits (status, gender, language, nationality, family emergency contacts), Social media, Education/professional training, Home/work details, Income/financial status, Bank information (IBAN/BIC), Staff/client/vendor details, IP addresses, device IDs, or access control lists.',
+  },
+  'Sensitive Personal Data (SPD)': {
+    definition: 'Special categories of personal data as defined in Article 9 of the GDPR, or sensitive payment data pursuant to PCI-DSS. This data is perceived as sensitive or secret by the Group.',
+    subCategories: 'Special categories (GDPR Article 9), Sensitive payment data (PCI-DSS).',
+    examples: 'Racial or ethnic origin, political opinions, religious or philosophical beliefs, trade union membership, genetic data, biometric data used for identification, health data, sex life or sexual orientation; full card numbers (PAN), card security codes (CVV/CVC), PINs.',
+  },
+}
 
 export const TARGET_SCOPES = [
   'Global', 'EMEA', 'AMER', 'APAC',
@@ -51,9 +73,28 @@ export const P4P_SCOPE_TITLE = 'P4P'
 // ProjectAccess list name
 export const LIST_PROJECT_ACCESS = 'ProjectAccess'
 export const LIST_ALLOCATIONS = 'Allocations'
+export const LIST_DRAFTS = 'Drafts'
+
+// Query param carrying a draft item Id into create forms ("resume draft" flow).
+export const QUERY_PARAM_DRAFT = 'draftId'
 
 // Access levels for projects
 export const ACCESS_LEVELS = ['NoRestriction', 'Internal', 'Confidential']
+
+/**
+ * Short display labels for the ACCESS_LEVELS values.
+ * Used by access badges on project cards and the project detail header.
+ * The access-tab uses its own more verbose descriptions; keep this map minimal
+ * (card/header space is limited).
+ */
+export const ACCESS_LEVEL_BADGE_LABELS = {
+  NoRestriction: 'No restriction',
+  Internal: 'Internal',
+  Confidential: 'Confidential',
+}
+
+// Project role values (Leading = owns the work; Contributing = P4P-managed support role)
+export const PROJECT_ROLES = ['Leading', 'Contributing']
 
 // Access types for delegation records
 export const ACCESS_TYPES = ['Contributing', 'Read']

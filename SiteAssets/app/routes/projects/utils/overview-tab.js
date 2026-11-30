@@ -1,4 +1,5 @@
 import { View, Container, Text } from '../../../libs/nofbiz/nofbiz.base.js'
+import { toImpactList } from '../../../utils/impacts.js'
 
 /**
  * Isolated "Dates & Scope" row-section component.
@@ -38,8 +39,10 @@ function createDatesAndScopeSection(project) {
 }
 
 /**
- * Isolated "Impact & Targets" row-section component.
- * Isolated so a 2a/2b/2c treatment can swap in without touching the parent.
+ * Isolated "Impact & Targets" row-section component (A5: multi-impact).
+ * Reads impacts via toImpactList(); never reads legacy flat fields directly.
+ * Single-impact: same visual layout as before.
+ * Multi-impact: each impact gets a numbered label row and a divider.
  *
  * @param {object} project
  * @returns {Container}
@@ -56,32 +59,62 @@ function createImpactAndTargetsSection(project) {
     ], { class: 'app-overview-row' })
   }
 
-  const targetValuesDisplay = (() => {
-    const entries = Array.isArray(project.TargetValues) ? project.TargetValues : []
-    if (entries.length === 0) return null
-    return entries.map(e => `${e.value} ${e.type}`).join(', ')
-  })()
+  function buildImpactRows(impact) {
+    const targetValuesDisplay = (() => {
+      const entries = Array.isArray(impact.targetValues) ? impact.targetValues : []
+      if (entries.length === 0) return null
+      return entries.map(e => (e.value || '') + ' ' + (e.type || '')).join(', ')
+    })()
+    return [
+      readOnlyRow('Target Type', impact.targetType || null),
+      readOnlyRow('Target Values', targetValuesDisplay),
+      readOnlyRow('Target Scope', impact.targetScope || null),
+      readOnlyRow('Achieved Value', impact.achievedValue || null),
+      readOnlyRow('Achieved Date', impact.achievedDate || null),
+      readOnlyRow('Validated', impact.validated === true ? 'Yes' : 'No'),
+    ]
+  }
 
-  const validatedDisplay = project.Validated === true || project.Validated === 'true'
-    ? 'Yes'
-    : project.Validated === false || project.Validated === 'false'
-      ? 'No'
-      : null
+  const impacts = toImpactList(project)
 
-  const rows = [
-    readOnlyRow('Target Type', project.TargetType),
-    readOnlyRow('Target Values', targetValuesDisplay),
-    readOnlyRow('Target Scope', project.TargetScope),
-    readOnlyRow('Achieved Value', project.AchievedValue),
-    readOnlyRow('Achieved Date', project.AchievedDate),
-    readOnlyRow('Validated', validatedDisplay),
-  ]
+  const headingRow = new Container([
+    new Text('Impact & Targets', { type: 'h3', class: 'app-section-card__heading' }),
+    ...(impacts.length > 1
+      ? [new Text(impacts.length + ' impacts', { type: 'span', class: 'app-overview-section__count' })]
+      : []),
+  ], { class: 'app-section-card__heading-row' })
+
+  if (impacts.length === 0) {
+    return new Container([
+      headingRow,
+      new Container([readOnlyRow('No impact data recorded.', null)], { class: 'app-overview-rows' })
+    ], { class: 'app-form-section app-overview-section' })
+  }
+
+  if (impacts.length === 1) {
+    return new Container([
+      headingRow,
+      new Container(buildImpactRows(impacts[0]), { class: 'app-overview-rows' })
+    ], { class: 'app-form-section app-overview-section' })
+  }
+
+  // Multiple impacts: each with a label row and a divider between them
+  const allRows = []
+  impacts.forEach((impact, i) => {
+    if (i > 0) {
+      allRows.push(new Text('', { type: 'hr', class: 'app-overview-impact-divider' }))
+    }
+    allRows.push(
+      new Container([
+        new Text('Impact ' + (i + 1), { type: 'span', class: 'app-overview-impact-heading' })
+      ], { class: 'app-overview-impact-label' })
+    )
+    allRows.push(...buildImpactRows(impact))
+  })
 
   return new Container([
-    new Container([
-      new Text('Impact & Targets', { type: 'h3', class: 'app-section-card__heading' })
-    ], { class: 'app-section-card__heading-row' }),
-    new Container(rows, { class: 'app-overview-rows' })
+    headingRow,
+    new Container(allRows, { class: 'app-overview-rows' })
   ], { class: 'app-form-section app-overview-section' })
 }
 
@@ -106,7 +139,13 @@ export function createOverviewTab({ project, updates }) {
 
     const startDate = parseDateOrNull(proj.StartDate)
     const expectedEndDate = parseDateOrNull(proj.ExpectedEndDate)
-    const achievedDate = parseDateOrNull(proj.AchievedDate)
+
+    // Use the first impact that has an achievedDate for the deviation KPI.
+    // With multiple impacts the KPI shows the first one's date; all per-impact
+    // dates are visible in the Impact & Targets section.
+    const impacts = toImpactList(proj)
+    const firstImpactWithDate = impacts.find(imp => imp.achievedDate)
+    const achievedDate = firstImpactWithDate ? parseDateOrNull(firstImpactWithDate.achievedDate) : null
 
     const daysSinceStart = startDate
       ? String(Math.floor((today - startDate) / MS_PER_DAY))

@@ -26,7 +26,7 @@ await initAppState();
 // sync on every route transition.
 initAppHeader();
 
-new Router(["projects/new", "projects/detail", "programs/new", "programs/detail", "proposals/new", "proposals/detail", "admin"]);
+new Router(["projects/new", "projects/detail", "programs/new", "programs/detail", "proposals/new", "proposals/detail", "admin", "drafts"]);
 
 // Render the background image once at startup. render() appends an <img>
 // element to #root and is NOT idempotent — calling it on every navigation

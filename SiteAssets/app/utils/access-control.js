@@ -1,3 +1,4 @@
+import { CurrentUser } from '../libs/nofbiz/nofbiz.base.js'
 import { LIST_PROJECT_ACCESS, P4P_SCOPE_TITLE } from './constants.js'
 import { loadScopes } from './scopes.js'
 
@@ -127,6 +128,21 @@ export function canDeleteProject(project, userEmail, siteAccessLevel) {
 }
 
 /**
+ * Determine if the current user may switch a project's role (Leading <-> Contributing).
+ * Uses the same identity check as canCloseProject: ADMIN, designated PM
+ * (ProjectManagerEmail), creator (SubmittedByEmail), or the P4P PM (P4PPMEmail).
+ * PM Members with 'owner' role are excluded.
+ *
+ * @param {object} project - Project record
+ * @param {string} userEmail - Current user's email
+ * @param {'ADMIN'|'USER'|null} siteAccessLevel - User's site group label
+ * @returns {boolean}
+ */
+export function canChangeProjectRole(project, userEmail, siteAccessLevel) {
+  return canCloseProject(project, userEmail, siteAccessLevel)
+}
+
+/**
  * Check if an effective role can perform a specific action.
  * @param {'owner'|'contributing'|'reader'|null} effectiveRole
  * @param {string} action - Key from PROJECT_ACTIONS
@@ -242,6 +258,31 @@ export function filterProgramsByAccess(programs, userEmail, siteAccessLevel, use
 }
 
 /**
+ * Apply all three access filters for a user in a single call.
+ *
+ * This is the single source of truth shared by home search and all exports.
+ * Both must call this function -- they must never re-implement the filters
+ * independently, so they can never drift apart.
+ *
+ * @param {object} params
+ * @param {object[]} params.projects
+ * @param {object[]} params.programs
+ * @param {object[]} params.proposals
+ * @param {string} params.userEmail
+ * @param {'ADMIN'|'USER'|null} params.siteAccessLevel
+ * @param {object[]} [params.delegations] - ProjectAccess records (required for projects filter)
+ * @param {Set<string>} [params.userScopes]
+ * @returns {{ projects: object[], programs: object[], proposals: object[] }}
+ */
+export function filterVisibleItems({ projects, programs, proposals, userEmail, siteAccessLevel, delegations = [], userScopes = new Set() }) {
+  return {
+    projects: filterProjectsByAccess(projects, userEmail, siteAccessLevel, delegations, userScopes),
+    programs: filterProgramsByAccess(programs, userEmail, siteAccessLevel, userScopes),
+    proposals: filterProposalsByAccess(proposals, userEmail, siteAccessLevel, userScopes),
+  }
+}
+
+/**
  * Fetch delegation records for a specific user from the ProjectAccess list.
  * @param {object} siteApi - SiteApi instance
  * @param {string} userEmail - User email to query
@@ -309,5 +350,31 @@ export async function fetchUserScopes(siteApi, userEmail) {
   } catch (err) {
     console.error('[fetchUserScopes] failed', err)
     return new Set()
+  }
+}
+
+/**
+ * Load the full visibility context for the current user in a single call.
+ * Combines CurrentUser identity with delegation records and scope membership
+ * so callers never have to assemble these independently.
+ *
+ * Used by export functions that must apply the same visibility rules as home
+ * search without receiving a pre-built context from their caller.
+ *
+ * @param {object} siteApi - SiteApi instance
+ * @returns {Promise<{ userEmail: string, siteAccessLevel: 'ADMIN'|'USER'|null, delegations: object[], userScopes: Set<string> }>}
+ */
+export async function loadVisibilityContext(siteApi) {
+  const user = new CurrentUser()
+  const userEmail = user.get('email') || ''
+  const [delegations, userScopes] = await Promise.all([
+    fetchAllDelegations(siteApi),
+    fetchUserScopes(siteApi, userEmail),
+  ])
+  return {
+    userEmail,
+    siteAccessLevel: user.accessLevel,
+    delegations,
+    userScopes,
   }
 }

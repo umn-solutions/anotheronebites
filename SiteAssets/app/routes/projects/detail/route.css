@@ -539,78 +539,13 @@
    Umbrella View (3c)
    ========================================================================== */
 
-.app-umbrella-panel {
-  padding: 0;
-}
-
 .app-section-card__heading-row--spaced {
   display: flex;
   align-items: center;
   justify-content: space-between;
 }
 
-.app-tree-hint {
-  font-size: var(--font-size-200);
-  color: var(--app-fg-muted);
-  margin: 0 0 16px;
-  padding: 0 var(--space-xxl);
-}
-
-.app-tree-mount {
-  overflow-x: auto;
-  min-height: 200px;
-  padding: 16px 0;
-}
-
-.app-tree-mount svg {
-  font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
-}
-
-/* Hover highlight on tree nodes */
-.app-tree-node {
-  transition: filter 150ms;
-}
-
-.app-tree-node:hover rect {
-  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.15));
-}
-
-/* Legend */
-.app-tree-legend {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  flex-shrink: 0;
-  padding: 0 var(--space-xxl);
-}
-
-.app-tree-legend__item {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.app-tree-legend__dot {
-  display: inline-block;
-  width: 16px;
-  height: 16px;
-  border-radius: 2px;
-}
-
-.app-tree-legend__dot--program {
-  background: var(--app-wash);
-  border: 1.5px solid var(--app-primary);
-}
-
-.app-tree-legend__dot--project {
-  background: var(--app-bg-surface);
-  border: 1.5px solid var(--app-fg-muted);
-}
-
-.app-tree-legend__label {
-  font-size: var(--font-size-200);
-  color: var(--app-fg-muted);
-}
+/* Tree hint, tree mount, tree node, legend rules are in app.css (shared with program detail) */
 
 /* ==========================================================================
    Access tab (3d)

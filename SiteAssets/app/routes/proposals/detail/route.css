@@ -24,6 +24,7 @@
 
 .app-prop-action-row {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	gap: 8px;
 	padding-top: 16px;
@@ -32,14 +33,18 @@
 }
 
 .app-prop-action-row__left {
-	/* danger-outline delete button stays on the left */
+	/* Delete button at natural width; must not grow */
+	flex: 0 0 auto;
 }
 
 .app-prop-action-row__right {
 	margin-left: auto;
 	display: flex;
+	flex-wrap: nowrap;
 	gap: 8px;
 	align-items: center;
+	/* Never squeeze the right group so button labels stay on one line */
+	flex-shrink: 0;
 }
 
 /* ---------- Error treatment for required fields ---------- */
