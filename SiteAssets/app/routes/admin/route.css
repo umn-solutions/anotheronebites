@@ -125,57 +125,137 @@
 /* Capacity tab styles are in css/capacity.css (loaded globally) */
 
 /* ---------- Scopes Tab ---------- */
-/* Quiet one-surface layout (ui-conventions "Visual language"): each scope is a
-   heading plus whitespace, members are hairline rows, row actions are text
-   buttons. No boxed cards, no italic, no uppercase labels. */
+/* Two-pane layout: left list (~16 rem) separated by a hairline from the right
+   detail pane. Quiet one-surface visual language -- no nested cards, no
+   uppercase labels, hairlines for structure, text buttons for actions. */
 
-.app-scope-tab-header {
+/* Two-pane shell */
+
+.app-scope-two-pane {
   display: flex;
-  justify-content: space-between;
   align-items: flex-start;
-  gap: var(--space-l);
-  margin-bottom: var(--space-xxl);
+  min-height: 0;
 }
 
-.app-scope-tab-header-left {
+.app-scope-left-pane {
+  width: 16rem;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sNudge);
+  border-right: var(--stroke-thin) solid var(--color-stroke-subtle);
+  padding-right: var(--space-l);
+  margin-right: var(--space-l);
+}
+
+/* The scope filter spans the pane like the New scope button */
+.app-scope-left-pane .nofbiz__textinput {
+  width: 100%;
+}
+
+/* Full-width primary button in the left pane */
+.app-scope-left-pane .app-scope-left-new-btn.nofbiz__button {
+  width: 100%;
+}
+
+/* Scope list in the left pane */
+
+.app-scope-left-list {
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  max-height: 60vh;
+  margin-top: var(--space-xs);
+}
+
+/* Each scope row: a full-width quiet Button */
+.app-scope-left-row.nofbiz__button {
+  width: 100%;
+  text-align: left;
+  justify-content: flex-start;
+  border: none;
+  background: transparent;
+  border-radius: var(--radius-sm);
+  padding: var(--space-xs) var(--space-sNudge);
+  color: var(--color-fg-primary);
+  font-weight: var(--font-weight-regular);
+  box-shadow: none;
+}
+
+.app-scope-left-row.nofbiz__button:hover {
+  background: var(--app-bg-light);
+  box-shadow: none;
+}
+
+.app-scope-left-row--selected.nofbiz__button {
+  background: var(--app-bg-light);
+  font-weight: var(--font-weight-semibold);
+}
+
+.app-scope-left-row--muted.nofbiz__button {
+  color: var(--app-text-muted);
+}
+
+/* Inner flex container inside each row button */
+.app-scope-left-row-inner.nofbiz__container {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  gap: var(--space-xs);
+}
+
+.app-scope-left-row-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-300);
+}
+
+.app-scope-left-row-count {
+  font-size: var(--font-size-200);
+  color: var(--color-fg-secondary);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+/* "Disabled" group separator */
+.app-scope-left-group-label {
+  display: block;
+  font-size: var(--font-size-200);
+  color: var(--app-text-muted);
+  padding: var(--space-l) var(--space-sNudge) var(--space-xs);
+}
+
+/* Right pane */
+
+.app-scope-right-pane {
   flex: 1;
   min-width: 0;
 }
 
-.app-scope-tab-desc {
-  font-size: var(--font-size-300);
-  color: var(--app-text-muted);
-  margin: var(--space-xs) 0 0;
-}
-
-.app-scopes-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-xxxl);
-}
-
-/* One scope: a section, not a box */
-.app-scope-card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-l);
-}
-
-.app-scope-card-header {
+/* Scope name + member count row + action buttons row */
+.app-scope-detail-header {
   display: flex;
   justify-content: space-between;
-  align-items: baseline;
+  align-items: flex-start;
   gap: var(--space-l);
+  margin-bottom: var(--space-l);
+  padding-bottom: var(--space-l);
+  border-bottom: var(--stroke-thin) solid var(--color-stroke-subtle);
 }
 
-.app-scope-card-header-left {
+.app-scope-detail-name-row {
   display: flex;
   align-items: baseline;
   gap: var(--space-sNudge);
   min-width: 0;
+  flex: 1;
 }
 
-.app-scope-name {
+.app-scope-detail-name {
   font-size: var(--font-size-400);
   font-weight: var(--font-weight-semibold);
   color: var(--color-fg-primary);
@@ -184,6 +264,36 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.app-scope-detail-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-l);
+  flex-shrink: 0;
+}
+
+/* Member section below the header */
+.app-scope-member-controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-l);
+}
+
+.app-scope-disabled-note {
+  font-size: var(--font-size-300);
+  color: var(--app-text-muted);
+  margin: 0;
+}
+
+/* Impact text in the rename dialog */
+.app-scope-rename-impact {
+  font-size: var(--font-size-300);
+  color: var(--app-text-muted);
+  margin: var(--space-sNudge) 0;
+  min-height: 1.5rem;
+}
+
+/* Retained classes used in the right pane member section */
 
 .app-scope-member-count {
   font-size: var(--font-size-200);
@@ -197,7 +307,7 @@
   flex-shrink: 0;
 }
 
-/* Filter + add member, side by side at a readable width */
+/* Filter + add member toolbar, side by side at a readable width */
 .app-scope-card-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -232,7 +342,7 @@
   min-width: 0;
 }
 
-/* Remove appears on row hover or keyboard focus */
+/* Remove button revealed on row hover or keyboard focus */
 .app-scope-row-action {
   opacity: 0;
   transition: opacity var(--app-transition-fast);
@@ -263,44 +373,6 @@
   padding: var(--space-sNudge) 0;
 }
 
-/* Disabled scopes: heading plus hairline rows */
-.app-scope-disabled-section {
-  display: flex;
-  flex-direction: column;
-  margin-top: var(--space-xxxl);
-}
-
-.app-scope-disabled-heading {
-  font-size: var(--font-size-400);
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-fg-primary);
-  margin: 0 0 var(--space-sNudge);
-}
-
-.app-scope-disabled-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: var(--space-sNudge) 0;
-  border-bottom: var(--stroke-thin) solid var(--color-stroke-subtle);
-}
-
-.app-scope-disabled-name-group {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-sNudge);
-}
-
-.app-scope-disabled-name {
-  font-size: var(--font-size-300);
-  color: var(--color-fg-secondary);
-}
-
-.app-scope-disabled-count {
-  font-size: var(--font-size-200);
-  color: var(--color-fg-tertiary);
-}
-
 /* Shared confirm dialog body heading */
 .app-modal-subheading {
   font-size: var(--font-size-400);
@@ -312,10 +384,24 @@
 /* ---------- Responsive ---------- */
 
 @media (max-width: 768px) {
-	.admin-route {
-		height: auto;
-		overflow: auto;
-	}
+  .admin-route {
+    height: auto;
+    overflow: auto;
+  }
+
+  .app-scope-two-pane {
+    flex-direction: column;
+  }
+
+  .app-scope-left-pane {
+    width: 100%;
+    border-right: none;
+    border-bottom: var(--stroke-thin) solid var(--color-stroke-subtle);
+    padding-right: 0;
+    margin-right: 0;
+    padding-bottom: var(--space-l);
+    margin-bottom: var(--space-l);
+  }
 }
 
 /* ========================================================================

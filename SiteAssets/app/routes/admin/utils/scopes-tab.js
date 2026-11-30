@@ -3,18 +3,27 @@ import {
 } from '../../../libs/nofbiz/nofbiz.base.js'
 import { P4P_SCOPE_TITLE } from '../../../utils/constants.js'
 import { ensureProfile } from '../../../utils/profiles.js'
-import { addScopeMember, removeScopeMember } from '../../../utils/scopes.js'
+import {
+  addScopeMember, removeScopeMember, countScopeUsage, renameScopeEverywhere,
+} from '../../../utils/scopes.js'
 import { buildPersonIdentity } from '../../../utils/person-identity.js'
 
 /**
- * Build the Scopes admin tab.
+ * Build the Scopes admin tab as a two-pane layout.
  *
- * Returns `{ view, onActivate }`. Wire `onActivate` in the route's onRefreshHandler
- * for the 'scopes' view so the list stays fresh when the user switches tabs.
+ * Left pane: "New scope" button, filter input, selectable scope list (P4P first,
+ * then others alphabetically, disabled group at the bottom).
+ *
+ * Right pane: selected scope details -- name, member count, action buttons
+ * (Rename / Disable|Enable / Delete for non-P4P), member filter + add combo,
+ * hairline member rows with revealed Remove button.
+ *
+ * Returns `{ view, onActivate }`. Wire `onActivate` as the ViewSwitcher
+ * onRefreshHandler for the 'scopes' view so the list stays fresh on tab focus.
  *
  * @param {object} opts
  * @param {object} opts.listApi     - ListApi for the Scopes list
- * @param {object[]} opts.scopeItems - Initial Scopes rows (active + inactive)
+ * @param {object[]} opts.scopeItems - Initial scope rows (active + inactive)
  * @param {Array<{ label: string, value: { email: string, displayName: string } }>} opts.memberOptions
  * @param {object} opts.siteApi
  * @returns {{ view: View, onActivate: function }}
@@ -22,15 +31,58 @@ import { buildPersonIdentity } from '../../../utils/person-identity.js'
 export function createScopesTab({ listApi, scopeItems, memberOptions = [], siteApi }) {
   let currentItems = scopeItems.slice()
 
-  // Container whose children are rebuilt on each full refresh
-  const listContainer = new Container([], { class: 'app-scopes-list' })
+  // Currently selected scope Id. Defaults to P4P (or first active scope).
+  let selectedId = findDefaultSelectedId(currentItems)
+
+  // Cleanup function for FormFields owned by the current right-pane session.
+  // Called before every scope switch and before every full refresh.
+  let _disposeRightPane = () => {}
 
   // -------------------------------------------------------------------------
-  // Shared confirm Dialog (re-used for remove-member and disable-scope actions)
-  // Its content is rebuilt per open via a Container children setter.
+  // Pure helpers
   // -------------------------------------------------------------------------
+
+  function findDefaultSelectedId(items) {
+    const p4p = items.find(s => s.Title === P4P_SCOPE_TITLE)
+    if (p4p) return p4p.Id
+    const first = items.find(s => s.IsActive === true || s.IsActive === 'true')
+    return first ? first.Id : null
+  }
+
+  function isRowActive(row) {
+    return row.IsActive === true || row.IsActive === 'true'
+  }
+
+  function memberCount(row) {
+    return Array.isArray(row.Members) ? row.Members.length : 0
+  }
+
+  function countLabel(n) {
+    return `${n} ${n === 1 ? 'member' : 'members'}`
+  }
+
+  /**
+   * Format an impact count into a readable English string.
+   * Returns null when all counts are zero.
+   */
+  function formatImpact({ projects, programs, proposals }) {
+    const parts = []
+    if (projects > 0) parts.push(`${projects} ${projects === 1 ? 'project' : 'projects'}`)
+    if (programs > 0) parts.push(`${programs} ${programs === 1 ? 'program' : 'programs'}`)
+    if (proposals > 0) parts.push(`${proposals} ${proposals === 1 ? 'proposal' : 'proposals'}`)
+    if (parts.length === 0) return null
+    if (parts.length === 1) return parts[0]
+    if (parts.length === 2) return `${parts[0]} and ${parts[1]}`
+    return `${parts[0]}, ${parts[1]} and ${parts[2]}`
+  }
+
+  // -------------------------------------------------------------------------
+  // Shared confirm Dialog
+  // Re-used for remove-member, disable-scope, delete-scope, disable-instead.
+  // Content is rebuilt per open via the children setter.
+  // -------------------------------------------------------------------------
+
   const confirmContentContainer = new Container([], { class: 'app-modal-body' })
-
   const confirmDialog = new Dialog({
     title: 'Please confirm',
     class: 'app-modal-shell app-modal-shell--danger',
@@ -39,17 +91,16 @@ export function createScopesTab({ listApi, scopeItems, memberOptions = [], siteA
   })
 
   /**
-   * Open the shared confirm dialog with custom heading, body, and action.
-   * @param {{ heading: string, body: string, confirmLabel: string, onConfirm: function }} opts
+   * Open the shared confirm dialog with custom heading, body, and confirm action.
+   * @param {{ heading: string, body: string, confirmLabel: string, confirmVariant?: string, onConfirm: function }} opts
    */
-  function openConfirmDialog({ heading, body, confirmLabel, onConfirm }) {
+  function openConfirmDialog({ heading, body, confirmLabel, confirmVariant, onConfirm }) {
     const cancelBtn = new Button('Cancel', {
       variant: 'secondary',
       onClickHandler: () => confirmDialog.close(),
     })
     const actionBtn = new Button(confirmLabel, {
-      variant: 'danger',
-      class: 'app-btn-danger-solid',
+      variant: confirmVariant || 'danger',
       onClickHandler: async () => {
         actionBtn.isLoading = true
         try {
@@ -72,10 +123,26 @@ export function createScopesTab({ listApi, scopeItems, memberOptions = [], siteA
   // -------------------------------------------------------------------------
   // New scope Dialog
   // -------------------------------------------------------------------------
+
   const newScopeNameField = new FormField({ value: '' })
   const newScopeInput = new TextInput(newScopeNameField, { placeholder: 'Scope name' })
-  const newScopeCancelBtn = new Button('Cancel', { variant: 'secondary' })
-  const newScopeCreateBtn = new Button('Create scope', { variant: 'primary' })
+  const newScopeCancelBtn = new Button('Cancel', {
+    variant: 'secondary',
+    onClickHandler: () => {},
+  })
+  const newScopeCreateBtn = new Button('Create scope', {
+    variant: 'primary',
+    onClickHandler: () => {},
+  })
+
+  const newScopeDialog = new Dialog({
+    title: 'New scope',
+    closeOnFocusLoss: false,
+    content: [
+      newScopeInput,
+      new Container([newScopeCancelBtn, newScopeCreateBtn], { class: 'app-modal-actions' }),
+    ],
+  })
 
   newScopeCancelBtn.onClickHandler = () => {
     newScopeNameField.value = ''
@@ -88,10 +155,10 @@ export function createScopesTab({ listApi, scopeItems, memberOptions = [], siteA
       Toast.error('Scope name cannot be empty')
       return
     }
-    const existing = currentItems.find(s => s.Title.toLowerCase() === trimmed.toLowerCase())
-    if (existing) {
-      const isDisabled = existing.IsActive === false || existing.IsActive === 'false'
-      const suffix = isDisabled ? ' Enable it in Disabled scopes below.' : ''
+    const dup = currentItems.find(s => s.Title.toLowerCase() === trimmed.toLowerCase())
+    if (dup) {
+      const disabled = !isRowActive(dup)
+      const suffix = disabled ? ' Enable it in the Disabled group on the left.' : ''
       Toast.error(`A scope with that name already exists.${suffix}`)
       return
     }
@@ -102,7 +169,11 @@ export function createScopesTab({ listApi, scopeItems, memberOptions = [], siteA
       loading.success('Scope created')
       newScopeNameField.value = ''
       newScopeDialog.close()
+      // Reload and auto-select the new scope
+      selectedId = null
       await fullRefresh()
+      const newRow = currentItems.find(s => s.Title === trimmed)
+      if (newRow) activateScope(newRow)
     } catch (err) {
       console.error('[ScopesTab.createScope] createItem failed', err)
       loading.error('Failed to create scope')
@@ -111,79 +182,248 @@ export function createScopesTab({ listApi, scopeItems, memberOptions = [], siteA
     }
   }
 
-  const newScopeDialog = new Dialog({
-    title: 'New scope',
+  // -------------------------------------------------------------------------
+  // Rename Dialog
+  // -------------------------------------------------------------------------
+
+  const renameNameField = new FormField({ value: '' })
+  const renameNameInput = new TextInput(renameNameField, { placeholder: 'Scope name' })
+  const renameImpactEl = new Text('', { type: 'p', class: 'app-scope-rename-impact' })
+
+  const renameCancelBtn = new Button('Cancel', {
+    variant: 'secondary',
+    onClickHandler: () => {},
+  })
+  const renameConfirmBtn = new Button('Rename', {
+    variant: 'primary',
+    onClickHandler: () => {},
+  })
+
+  const renameScopeDialog = new Dialog({
+    title: 'Rename scope',
     closeOnFocusLoss: false,
     content: [
-      newScopeInput,
-      new Container([newScopeCancelBtn, newScopeCreateBtn], { class: 'app-modal-actions' }),
+      renameNameInput,
+      renameImpactEl,
+      new Container([renameCancelBtn, renameConfirmBtn], { class: 'app-modal-actions' }),
     ],
   })
 
-  // -------------------------------------------------------------------------
-  // Full refresh: re-fetches all scope items and rebuilds the entire list.
-  // Called after: create, disable, enable.
-  // -------------------------------------------------------------------------
-  async function fullRefresh() {
+  renameCancelBtn.onClickHandler = () => {
+    renameNameField.value = ''
+    renameScopeDialog.close()
+  }
+  renameConfirmBtn.onClickHandler = () => execRename()
+
+  let _renameTargetRow = null
+
+  async function openRenameDialog(row) {
+    _renameTargetRow = row
+    renameNameField.value = row.Title
+    renameImpactEl.children = ['Checking usage...']
+    renameScopeDialog.open()
     try {
-      currentItems = await listApi.getItems()
+      const usage = await countScopeUsage(siteApi, row.Title)
+      const impactStr = formatImpact(usage)
+      renameImpactEl.children = [
+        impactStr
+          ? `${impactStr} use this scope and will be updated to the new name.`
+          : 'No items use this scope.',
+      ]
     } catch (err) {
-      console.error('[ScopesTab.fullRefresh] getItems failed', err)
-      Toast.error('Failed to reload scopes')
+      console.error('[ScopesTab.openRenameDialog] countScopeUsage failed', err)
+      renameImpactEl.children = ['Could not check usage. Renaming will still cascade if needed.']
+    }
+  }
+
+  async function execRename() {
+    if (!_renameTargetRow) return
+    const newTitle = (renameNameField.value || '').trim()
+    if (!newTitle) {
+      Toast.error('Scope name cannot be empty')
       return
     }
-    if (!listContainer.isAlive) return
-    listContainer.children = buildListChildren(currentItems)
+    const isSame = newTitle.toLowerCase() === (_renameTargetRow.Title || '').toLowerCase()
+    if (isSame) {
+      renameScopeDialog.close()
+      return
+    }
+    const dup = currentItems.find(
+      s => s.Id !== _renameTargetRow.Id && s.Title.toLowerCase() === newTitle.toLowerCase()
+    )
+    if (dup) {
+      Toast.error('A scope with that name already exists.')
+      return
+    }
+    renameConfirmBtn.isLoading = true
+    const loading = Toast.loading('Renaming scope...')
+    try {
+      // Re-fetch to get a fresh etag in case the dialog was open for a while
+      const freshItems = await listApi.getItems()
+      const freshRow = freshItems.find(r => r.Id === _renameTargetRow.Id)
+      if (!freshRow) {
+        loading.error('Scope no longer exists')
+        return
+      }
+      const { failed, errors } = await renameScopeEverywhere(siteApi, freshRow, newTitle)
+      errors.forEach(e => console.error('[ScopesTab.rename] cascade update failed', e))
+      loading.success('Scope renamed')
+      if (failed > 0) {
+        Toast.warning(
+          `${failed} ${failed === 1 ? 'item' : 'items'} still use the old name; ` +
+          'retry the rename or fix them by hand.'
+        )
+      }
+      renameScopeDialog.close()
+      await fullRefresh()
+    } catch (err) {
+      console.error('[ScopesTab.rename] failed', err)
+      loading.error('Failed to rename scope')
+    } finally {
+      if (renameConfirmBtn.isAlive) renameConfirmBtn.isLoading = false
+    }
   }
 
   // -------------------------------------------------------------------------
-  // List builder
+  // Left pane: "New scope" button, filter input, scope list
   // -------------------------------------------------------------------------
-  function buildListChildren(items) {
-    const active = items.filter(s => s.IsActive === true || s.IsActive === 'true')
-    const inactive = items.filter(s => s.IsActive !== true && s.IsActive !== 'true')
 
-    // P4P first among active scopes
+  const leftFilterField = new FormField({ value: '' })
+  const leftFilterInput = new TextInput(leftFilterField, { placeholder: 'Filter scopes...' })
+  const leftListContainer = new Container([], { class: 'app-scope-left-list' })
+
+  leftFilterField.subscribe(() => {
+    if (leftListContainer.isAlive) {
+      leftListContainer.children = buildLeftList(currentItems)
+    }
+  })
+
+  const newScopeBtn = new Button('New scope', {
+    variant: 'primary',
+    class: 'app-scope-left-new-btn',
+    onClickHandler: () => newScopeDialog.open(),
+  })
+
+  const leftPane = new Container(
+    [newScopeBtn, leftFilterInput, leftListContainer],
+    { class: 'app-scope-left-pane' }
+  )
+
+  // -------------------------------------------------------------------------
+  // Right pane container: children replaced on scope switch
+  // -------------------------------------------------------------------------
+
+  const rightPaneContainer = new Container([], { class: 'app-scope-right-pane' })
+
+  // -------------------------------------------------------------------------
+  // Two-pane layout
+  // -------------------------------------------------------------------------
+
+  const twoPane = new Container([leftPane, rightPaneContainer], { class: 'app-scope-two-pane' })
+
+  // -------------------------------------------------------------------------
+  // Build left list
+  // -------------------------------------------------------------------------
+
+  function buildLeftList(items) {
+    const active = items.filter(isRowActive)
+    const inactive = items.filter(r => !isRowActive(r))
+
     const p4p = active.find(s => s.Title === P4P_SCOPE_TITLE)
-    const others = active.filter(s => s.Title !== P4P_SCOPE_TITLE)
+    const others = [...active.filter(s => s.Title !== P4P_SCOPE_TITLE)].sort((a, b) =>
+      a.Title.localeCompare(b.Title)
+    )
     const orderedActive = p4p ? [p4p, ...others] : others
 
-    const children = []
+    const filter = (leftFilterField.value || '').trim().toLowerCase()
 
-    if (orderedActive.length === 0) {
-      children.push(
-        new Container([
-          new Text('No active scopes', { type: 'p', class: 'app-empty-state__heading' }),
-          new Text('Use the New scope button to create one.', { type: 'p', class: 'app-empty-state__desc' }),
-        ], { class: 'app-empty-state' })
+    const filteredActive = filter
+      ? orderedActive.filter(s => s.Title.toLowerCase().includes(filter))
+      : orderedActive
+
+    const filteredInactive = filter
+      ? inactive.filter(s => s.Title.toLowerCase().includes(filter))
+      : inactive
+
+    const result = filteredActive.map(row => buildLeftRow(row, false))
+
+    if (filteredInactive.length > 0) {
+      result.push(
+        new Text('Disabled', { type: 'span', class: 'app-scope-left-group-label' }),
+        ...filteredInactive.map(row => buildLeftRow(row, true))
       )
-    } else {
-      children.push(...orderedActive.map(s => buildScopeCard(s)))
     }
 
-    if (inactive.length > 0) {
-      children.push(buildDisabledSection(inactive))
+    if (result.length === 0) {
+      return [new Text('No scopes match.', { type: 'p', class: 'app-scope-empty' })]
     }
 
-    return children
+    return result
+  }
+
+  function buildLeftRow(row, isMuted) {
+    const isSelected = row.Id === selectedId
+    const count = memberCount(row)
+
+    const inner = new Container(
+      [
+        new Text(row.Title, { type: 'span', class: 'app-scope-left-row-name' }),
+        new Text(String(count), { type: 'span', class: 'app-scope-left-row-count' }),
+      ],
+      { class: 'app-scope-left-row-inner' }
+    )
+
+    const classes = [
+      'app-scope-left-row',
+      isSelected ? 'app-scope-left-row--selected' : '',
+      isMuted ? 'app-scope-left-row--muted' : '',
+    ].filter(Boolean).join(' ')
+
+    return new Button(inner, {
+      variant: 'secondary',
+      class: classes,
+      onClickHandler: () => activateScope(row),
+    })
   }
 
   // -------------------------------------------------------------------------
-  // Scope card: handles its own member list refresh without touching other cards
+  // Build right pane for a scope
+  // Sets rightPaneContainer.children and registers cleanup in _disposeRightPane.
+  // Called by activateScope and fullRefresh after disposing the previous pane.
   // -------------------------------------------------------------------------
-  function buildScopeCard(row) {
-    let currentRow = row
-    let isSaving = false
-    let cardContainer = null
-    const isP4P = row.Title === P4P_SCOPE_TITLE
 
-    // Filter field (owned by us; survives member-list rebuilds within this card)
+  function buildRightPane(row) {
+    if (!row) {
+      _disposeRightPane = () => {}
+      if (rightPaneContainer.isAlive) {
+        rightPaneContainer.children = [
+          new Text(
+            'No scopes available. Use the button above to create one.',
+            { type: 'p', class: 'app-scope-empty' }
+          ),
+        ]
+      }
+      return
+    }
+
+    const isP4P = row.Title === P4P_SCOPE_TITLE
+    const active = isRowActive(row)
+
+    // FormFields for this scope session. Disposed when switching away.
     const filterField = new FormField({ value: '' })
     const addField = new FormField({ value: null })
+    _disposeRightPane = () => {
+      filterField.dispose()
+      addField.dispose()
+    }
 
-    // Sub-components updated in-place (not by rebuilding the whole card)
+    // Mutable row reference: updated after every SP refresh
+    let currentRow = row
+    let isSaving = false
+
+    // Sub-components updated in-place (not rebuilt on member add/remove)
     const countTextEl = new Text('', { type: 'span', class: 'app-scope-member-count' })
-    const memberListContainer = new Container([], { class: 'app-scope-member-list' })
+    const memberListEl = new Container([], { class: 'app-scope-member-list' })
 
     function getMembers() {
       return Array.isArray(currentRow.Members) ? currentRow.Members : []
@@ -200,7 +440,11 @@ export function createScopesTab({ listApi, scopeItems, memberOptions = [], siteA
       )
     }
 
-    function buildMemberRows(members) {
+    /**
+     * @param {object[]} members
+     * @param {boolean} readOnly - true for disabled scopes: no Remove button
+     */
+    function buildMemberRows(members, readOnly) {
       const filter = getFilterText()
       const filtered = filter
         ? members.filter(m => {
@@ -217,17 +461,23 @@ export function createScopesTab({ listApi, scopeItems, memberOptions = [], siteA
           onClickHandler: () => { filterField.value = '' },
         })
         return [
-          new Container([
-            new Text(`No members match "${filter}".`, { type: 'span', class: 'app-scope-empty' }),
-            clearBtn,
-          ], { class: 'app-scope-empty-row' }),
+          new Container(
+            [
+              new Text(`No members match "${filter}".`, { type: 'span', class: 'app-scope-empty' }),
+              clearBtn,
+            ],
+            { class: 'app-scope-empty-row' }
+          ),
         ]
       }
       if (filtered.length === 0) {
         return [
-          new Text('No members yet. Use Add a member to add people from the platform groups.', {
-            type: 'p', class: 'app-scope-empty',
-          }),
+          new Text(
+            readOnly
+              ? 'No members.'
+              : 'No members yet. Use "Add a member" to add people from the platform groups.',
+            { type: 'p', class: 'app-scope-empty' }
+          ),
         ]
       }
 
@@ -235,6 +485,13 @@ export function createScopesTab({ listApi, scopeItems, memberOptions = [], siteA
         (a.displayName || '').localeCompare(b.displayName || '')
       )
       return sorted.map(member => {
+        const identity = buildPersonIdentity({
+          displayName: member.displayName,
+          email: member.email,
+        })
+        if (readOnly) {
+          return new Container([identity], { class: 'app-scope-member-row' })
+        }
         const removeBtn = new Button('Remove', {
           variant: 'secondary',
           class: 'app-cap-text-btn app-scope-row-action',
@@ -250,32 +507,32 @@ export function createScopesTab({ listApi, scopeItems, memberOptions = [], siteA
             })
           },
         })
-        const identity = buildPersonIdentity({
-          displayName: member.displayName,
-          email: member.email,
-        })
         return new Container([identity, removeBtn], { class: 'app-scope-member-row' })
       })
     }
 
-    function refreshCardContent() {
-      if (!cardContainer || !cardContainer.isAlive) return
+    // Update sub-components and left list count after any SP change
+    function refreshMemberContent() {
       const all = getMembers()
-      countTextEl.children = [`${all.length} ${all.length === 1 ? 'member' : 'members'}`]
-      memberListContainer.children = buildMemberRows(all)
-      addCombo.dataset = getAddOptions()
+      countTextEl.children = [countLabel(all.length)]
+      memberListEl.children = buildMemberRows(all, !active)
+      if (active && addCombo) addCombo.dataset = getAddOptions()
+      if (leftListContainer.isAlive) {
+        leftListContainer.children = buildLeftList(currentItems)
+      }
     }
 
-    async function refreshCardFromSP() {
+    async function refreshFromSP() {
       try {
         const freshItems = await listApi.getItems()
+        currentItems = freshItems
         const freshRow = freshItems.find(r => r.Id === currentRow.Id)
         if (freshRow) currentRow = freshRow
       } catch (err) {
-        console.error('[ScopesTab.refreshCardFromSP] getItems failed', err)
+        console.error('[ScopesTab.refreshFromSP] getItems failed', err)
         Toast.error('Failed to reload scope')
       }
-      refreshCardContent()
+      refreshMemberContent()
     }
 
     async function execRemoveMember(member) {
@@ -283,7 +540,7 @@ export function createScopesTab({ listApi, scopeItems, memberOptions = [], siteA
       try {
         await removeScopeMember(listApi, currentRow, member.email)
         loading.success('Member removed')
-        await refreshCardFromSP()
+        await refreshFromSP()
       } catch (err) {
         console.error('[ScopesTab.removeMember] updateItem failed', err)
         if (err?.name === 'ConcurrencyConflict') {
@@ -291,21 +548,19 @@ export function createScopesTab({ listApi, scopeItems, memberOptions = [], siteA
         } else {
           loading.error('Failed to remove member')
         }
-        await refreshCardFromSP()
+        await refreshFromSP()
       }
     }
 
     async function execAddMember(identity) {
       if (isSaving) return
       isSaving = true
-      addCombo.isDisabled = true
-      addCombo.clearSelection()
-
+      if (addCombo) addCombo.isDisabled = true
+      if (addCombo) addCombo.clearSelection()
       const loading = Toast.loading(`Adding ${identity.displayName || identity.email}...`)
       try {
         await addScopeMember(listApi, currentRow, identity)
         loading.success('Member added')
-
         if (isP4P && siteApi) {
           try {
             await ensureProfile(siteApi, identity)
@@ -317,8 +572,7 @@ export function createScopesTab({ listApi, scopeItems, memberOptions = [], siteA
             )
           }
         }
-
-        await refreshCardFromSP()
+        await refreshFromSP()
       } catch (err) {
         console.error('[ScopesTab.addMember] updateItem failed', err)
         if (err?.name === 'ConcurrencyConflict') {
@@ -326,144 +580,285 @@ export function createScopesTab({ listApi, scopeItems, memberOptions = [], siteA
         } else {
           loading.error('Failed to add member')
         }
-        await refreshCardFromSP()
+        await refreshFromSP()
       } finally {
         isSaving = false
-        if (addCombo.isAlive) addCombo.isDisabled = false
+        if (addCombo && addCombo.isAlive) addCombo.isDisabled = false
       }
     }
 
-    // ComboBox for adding members
-    const addCombo = new ComboBox(addField, getAddOptions(), {
-      allowFiltering: true,
-      placeholder: 'Add a member...',
-      onSelectHandler: (selection) => {
-        if (!selection || !selection.value || isSaving) return
-        execAddMember(selection.value)
-      },
-    })
-
-    // Filter TextInput
-    const filterInput = new TextInput(filterField, { placeholder: 'Filter by name or email' })
-    filterField.subscribe(() => {
-      if (cardContainer && cardContainer.isAlive) refreshCardContent()
-    })
-
-    // Initialize member list display
-    const allMembers = getMembers()
-    countTextEl.children = [`${allMembers.length} ${allMembers.length === 1 ? 'member' : 'members'}`]
-    memberListContainer.children = buildMemberRows(allMembers)
-
-    // ---- Card header ----
-    const cardHeaderLeft = new Container(
-      [new Text(row.Title, { type: 'h4', class: 'app-scope-name' }), countTextEl],
-      { class: 'app-scope-card-header-left' }
-    )
-
-    let cardHeaderRight
-    if (isP4P) {
-      cardHeaderRight = new Text(
-        'Default staffing and capacity scope. It cannot be disabled.',
-        { type: 'span', class: 'app-scope-p4p-note' }
-      )
-    } else {
-      cardHeaderRight = new Button('Disable', {
-        variant: 'secondary',
-        class: 'app-cap-text-btn',
-        onClickHandler: () => {
-          openConfirmDialog({
-            heading: `Disable ${currentRow.Title}?`,
-            body: 'It disappears from the PM scope dropdowns and its members lose the access it grants. You can enable it again later.',
-            confirmLabel: 'Disable',
-            onConfirm: async () => {
-              confirmDialog.close()
-              const loading = Toast.loading('Disabling scope...')
-              try {
-                await listApi.updateItem(currentRow.Id, { IsActive: 'false' }, currentRow['odata.etag'])
-                loading.success('Scope disabled')
-                await fullRefresh()
-              } catch (err) {
-                console.error('[ScopesTab.disableScope] updateItem failed', err)
-                loading.error('Failed to disable scope')
-              }
-            },
-          })
+    // ComboBox for adding members (active scopes only)
+    let addCombo = null
+    if (active) {
+      addCombo = new ComboBox(addField, getAddOptions(), {
+        allowFiltering: true,
+        placeholder: 'Add a member...',
+        onSelectHandler: (selection) => {
+          if (!selection || !selection.value || isSaving) return
+          execAddMember(selection.value)
         },
       })
     }
 
-    const cardHeader = new Container([cardHeaderLeft, cardHeaderRight], { class: 'app-scope-card-header' })
-    const toolbar = new Container([filterInput, addCombo], { class: 'app-scope-card-toolbar' })
+    // Filter TextInput (active scopes only; read-only view skips the filter)
+    let filterInput = null
+    if (active) {
+      filterInput = new TextInput(filterField, { placeholder: 'Filter by name or email' })
+      filterField.subscribe(() => {
+        if (memberListEl.isAlive) {
+          memberListEl.children = buildMemberRows(getMembers(), false)
+        }
+      })
+    }
 
-    cardContainer = new Container([cardHeader, toolbar, memberListContainer], { class: 'app-scope-card' })
-    return cardContainer
-  }
+    // Initial member display
+    const allMembers = getMembers()
+    countTextEl.children = [countLabel(allMembers.length)]
+    memberListEl.children = buildMemberRows(allMembers, !active)
 
-  // -------------------------------------------------------------------------
-  // Disabled scopes section
-  // -------------------------------------------------------------------------
-  function buildDisabledSection(inactive) {
-    const rows = inactive.map(row => {
-      const memberCount = Array.isArray(row.Members) ? row.Members.length : 0
-      const countLabel = `${memberCount} ${memberCount === 1 ? 'member' : 'members'}`
-      const enableBtn = new Button('Enable', {
+    // ---- Right pane header ----
+
+    const nameCountRow = new Container(
+      [new Text(row.Title, { type: 'h4', class: 'app-scope-detail-name' }), countTextEl],
+      { class: 'app-scope-detail-name-row' }
+    )
+
+    let actionsEl
+    if (isP4P) {
+      actionsEl = new Text(
+        'Default staffing and capacity scope. It cannot be renamed, disabled or deleted.',
+        { type: 'span', class: 'app-scope-p4p-note' }
+      )
+    } else {
+      const renameBtn = new Button('Rename', {
         variant: 'secondary',
         class: 'app-cap-text-btn',
+        onClickHandler: () => openRenameDialog(currentRow),
+      })
+
+      const disableLabel = active ? 'Disable' : 'Enable'
+      const disableEnableBtn = new Button(disableLabel, {
+        variant: 'secondary',
+        class: 'app-cap-text-btn',
+        onClickHandler: active
+          ? () => openDisableConfirm(currentRow)
+          : async () => {
+              disableEnableBtn.isLoading = true
+              const loading = Toast.loading('Enabling scope...')
+              try {
+                await listApi.updateItem(
+                  currentRow.Id, { IsActive: 'true' }, currentRow['odata.etag']
+                )
+                loading.success('Scope enabled')
+                await fullRefresh()
+              } catch (err) {
+                console.error('[ScopesTab.enableScope] updateItem failed', err)
+                if (err?.name === 'ConcurrencyConflict') {
+                  loading.error('This scope was changed by someone else. Please try again.')
+                } else {
+                  loading.error('Failed to enable scope')
+                }
+              } finally {
+                if (disableEnableBtn.isAlive) disableEnableBtn.isLoading = false
+              }
+            },
+      })
+
+      const deleteBtn = new Button('Delete', {
+        variant: 'danger',
+        class: 'app-cap-text-btn',
         onClickHandler: async () => {
-          enableBtn.isLoading = true
-          const loading = Toast.loading('Enabling scope...')
+          deleteBtn.isLoading = true
           try {
-            await listApi.updateItem(row.Id, { IsActive: 'true' }, row['odata.etag'])
-            loading.success('Scope enabled')
-            await fullRefresh()
-          } catch (err) {
-            console.error('[ScopesTab.enableScope] updateItem failed', err)
-            loading.error('Failed to enable scope')
+            await openDeleteDialog(currentRow)
           } finally {
-            if (enableBtn.isAlive) enableBtn.isLoading = false
+            if (deleteBtn.isAlive) deleteBtn.isLoading = false
           }
         },
       })
-      return new Container([
-        new Container([
-          new Text(row.Title, { type: 'span', class: 'app-scope-disabled-name' }),
-          new Text(countLabel, { type: 'span', class: 'app-scope-disabled-count' }),
-        ], { class: 'app-scope-disabled-name-group' }),
-        enableBtn,
-      ], { class: 'app-scope-disabled-row' })
+
+      actionsEl = new Container([renameBtn, disableEnableBtn, deleteBtn], {
+        class: 'app-scope-detail-actions',
+      })
+    }
+
+    const detailHeader = new Container([nameCountRow, actionsEl], {
+      class: 'app-scope-detail-header',
     })
 
-    return new Container([
-      new Text('Disabled scopes', { type: 'h5', class: 'app-scope-disabled-heading' }),
-      ...rows,
-    ], { class: 'app-scope-disabled-section' })
+    // ---- Member controls ----
+
+    let memberControls
+    if (!active) {
+      memberControls = new Container(
+        [
+          new Text('Enable this scope to change its members.', {
+            type: 'p',
+            class: 'app-scope-disabled-note',
+          }),
+          memberListEl,
+        ],
+        { class: 'app-scope-member-controls' }
+      )
+    } else {
+      const toolbar = new Container([filterInput, addCombo], { class: 'app-scope-card-toolbar' })
+      memberControls = new Container([toolbar, memberListEl], { class: 'app-scope-member-controls' })
+    }
+
+    if (rightPaneContainer.isAlive) {
+      rightPaneContainer.children = [detailHeader, memberControls]
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // activateScope: select a scope from the left list
+  // -------------------------------------------------------------------------
+
+  function activateScope(row) {
+    _disposeRightPane()
+    selectedId = row.Id
+    if (leftListContainer.isAlive) {
+      leftListContainer.children = buildLeftList(currentItems)
+    }
+    buildRightPane(row)
+  }
+
+  // -------------------------------------------------------------------------
+  // Disable / Delete actions (opened from right pane action buttons)
+  // -------------------------------------------------------------------------
+
+  function openDisableConfirm(row) {
+    openConfirmDialog({
+      heading: `Disable ${row.Title}?`,
+      body: 'It disappears from the PM scope dropdowns and its members lose the access it grants. You can enable it again later.',
+      confirmLabel: 'Disable',
+      onConfirm: async () => {
+        confirmDialog.close()
+        const loading = Toast.loading('Disabling scope...')
+        try {
+          await listApi.updateItem(row.Id, { IsActive: 'false' }, row['odata.etag'])
+          loading.success('Scope disabled')
+          await fullRefresh()
+        } catch (err) {
+          console.error('[ScopesTab.disableScope] updateItem failed', err)
+          if (err?.name === 'ConcurrencyConflict') {
+            loading.error('This scope was changed by someone else. Please try again.')
+          } else {
+            loading.error('Failed to disable scope')
+          }
+        }
+      },
+    })
+  }
+
+  async function openDeleteDialog(row) {
+    if (row.Title === P4P_SCOPE_TITLE) return  // P4P is protected
+    let usage
+    try {
+      usage = await countScopeUsage(siteApi, row.Title)
+    } catch (err) {
+      console.error('[ScopesTab.openDeleteDialog] countScopeUsage failed', err)
+      Toast.error('Could not check scope usage. Try again.')
+      return
+    }
+
+    const hasUsage = usage.projects > 0 || usage.programs > 0 || usage.proposals > 0
+
+    if (hasUsage) {
+      const impactStr = formatImpact(usage)
+      openConfirmDialog({
+        heading: `Cannot delete ${row.Title}`,
+        body:
+          `${row.Title} is used by ${impactStr}, so it cannot be deleted. ` +
+          'Disable it instead: it disappears from the PM scope dropdowns but existing items keep their value.',
+        confirmLabel: 'Disable scope',
+        confirmVariant: 'secondary',
+        onConfirm: async () => {
+          confirmDialog.close()
+          const loading = Toast.loading('Disabling scope...')
+          try {
+            await listApi.updateItem(row.Id, { IsActive: 'false' }, row['odata.etag'])
+            loading.success('Scope disabled')
+            await fullRefresh()
+          } catch (err) {
+            console.error('[ScopesTab.disableScope] updateItem failed', err)
+            if (err?.name === 'ConcurrencyConflict') {
+              loading.error('This scope was changed by someone else. Please try again.')
+            } else {
+              loading.error('Failed to disable scope')
+            }
+          }
+        },
+      })
+    } else {
+      openConfirmDialog({
+        heading: `Delete ${row.Title}?`,
+        body: 'This cannot be undone.',
+        confirmLabel: 'Delete',
+        onConfirm: async () => {
+          confirmDialog.close()
+          const loading = Toast.loading('Deleting scope...')
+          try {
+            await listApi.deleteItem(row.Id, row['odata.etag'])
+            loading.success('Scope deleted')
+            // After delete, fall back to default (P4P)
+            selectedId = findDefaultSelectedId(currentItems.filter(r => r.Id !== row.Id))
+            await fullRefresh()
+          } catch (err) {
+            console.error('[ScopesTab.deleteScope] deleteItem failed', err)
+            if (err?.name === 'ConcurrencyConflict') {
+              loading.error('This scope was changed by someone else. Please try again.')
+            } else {
+              loading.error('Failed to delete scope')
+            }
+          }
+        },
+      })
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Full refresh: re-fetch all scope items and rebuild both panes
+  // -------------------------------------------------------------------------
+
+  async function fullRefresh() {
+    try {
+      currentItems = await listApi.getItems()
+    } catch (err) {
+      console.error('[ScopesTab.fullRefresh] getItems failed', err)
+      Toast.error('Failed to reload scopes')
+      return
+    }
+
+    // Preserve selection; fall back to default if the selected scope was deleted
+    let row = currentItems.find(r => r.Id === selectedId) || null
+    if (!row) {
+      selectedId = findDefaultSelectedId(currentItems)
+      row = currentItems.find(r => r.Id === selectedId) || null
+    }
+
+    if (leftListContainer.isAlive) {
+      leftListContainer.children = buildLeftList(currentItems)
+    }
+
+    _disposeRightPane()
+    buildRightPane(row)
   }
 
   // -------------------------------------------------------------------------
   // Initial render
   // -------------------------------------------------------------------------
-  listContainer.children = buildListChildren(currentItems)
 
-  // ---- Page header ----
-  const newScopeBtn = new Button('New scope', {
-    variant: 'primary',
-    onClickHandler: () => newScopeDialog.open(),
-  })
+  leftListContainer.children = buildLeftList(currentItems)
+  const initialRow = currentItems.find(r => r.Id === selectedId) || null
+  _disposeRightPane()
+  buildRightPane(initialRow)
 
-  const tabHeader = new Container([
-    new Container([
-      new Text('Scopes', { type: 'h3', class: 'app-section-heading' }),
-      new Text(
-        'People in a scope can see public projects tagged with it. P4P members see every project except confidential ones.',
-        { type: 'p', class: 'app-scope-tab-desc' }
-      ),
-    ], { class: 'app-scope-tab-header-left' }),
-    newScopeBtn,
-  ], { class: 'app-scope-tab-header' })
+  // -------------------------------------------------------------------------
+  // View -- dialogs live in the View so the Router mounts them with the route
+  // -------------------------------------------------------------------------
 
-  // Dialogs live in the View so the Router mounts them with the route
-  // (a standalone render() before the route exists leaves them detached).
-  const view = new View([tabHeader, listContainer, confirmDialog, newScopeDialog])
+  const view = new View([twoPane, confirmDialog, renameScopeDialog, newScopeDialog])
 
   return {
     view,

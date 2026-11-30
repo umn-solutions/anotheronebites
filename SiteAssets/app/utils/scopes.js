@@ -1,4 +1,4 @@
-import { LIST_SCOPES, P4P_SCOPE_TITLE } from './constants.js'
+import { LIST_SCOPES, LIST_PROJECTS, LIST_PROGRAMS, LIST_PROPOSALS, P4P_SCOPE_TITLE } from './constants.js'
 
 /**
  * Load all active scopes from the Scopes list.
@@ -123,4 +123,92 @@ export async function removeScopeMember(listApi, row, email) {
   const members = Array.isArray(row.Members) ? row.Members : []
   const newMembers = members.filter(m => (m.email || '').toLowerCase() !== emailLower)
   await listApi.updateItem(row.Id, { Members: newMembers }, row['odata.etag'])
+}
+
+// ---------------------------------------------------------------------------
+// Scope usage and rename cascade helpers
+// ---------------------------------------------------------------------------
+
+/**
+ * Count how many Projects, Programs, and Proposals use the given scope title
+ * as their PMScope field. Returns totals and a flat list of items for cascade
+ * updates (each with listName, id, and etag for a subsequent updateItem call).
+ *
+ * Throws on SP error -- caller is responsible for catch + Toast.
+ *
+ * @param {object} siteApi
+ * @param {string} title - Current scope title (exact, case-sensitive match)
+ * @returns {Promise<{
+ *   projects: number,
+ *   programs: number,
+ *   proposals: number,
+ *   items: Array<{ listName: string, id: number, etag: string }>
+ * }>}
+ */
+export async function countScopeUsage(siteApi, title) {
+  const [projects, programs, proposals] = await Promise.all([
+    siteApi.list(LIST_PROJECTS).getItems({ PMScope: title }),
+    siteApi.list(LIST_PROGRAMS).getItems({ PMScope: title }),
+    siteApi.list(LIST_PROPOSALS).getItems({ PMScope: title }),
+  ])
+  const items = [
+    ...projects.map(r => ({ listName: LIST_PROJECTS, id: r.Id, etag: r['odata.etag'] })),
+    ...programs.map(r => ({ listName: LIST_PROGRAMS, id: r.Id, etag: r['odata.etag'] })),
+    ...proposals.map(r => ({ listName: LIST_PROPOSALS, id: r.Id, etag: r['odata.etag'] })),
+  ]
+  return {
+    projects: projects.length,
+    programs: programs.length,
+    proposals: proposals.length,
+    items,
+  }
+}
+
+/**
+ * Rename a scope: update the Scopes row Title, then cascade PMScope updates to
+ * every Project, Program, and Proposal that references the old title.
+ *
+ * Re-fetches items using the old title BEFORE renaming the scope row to get
+ * fresh etags, avoiding stale-etag 412 errors on the cascade writes.
+ *
+ * Returns counts of updated and failed cascade items. The scope row rename
+ * throws synchronously on conflict (caller handles via try/catch). Individual
+ * cascade failures are collected in `errors` and do NOT throw.
+ *
+ * Does NOT show Toasts -- callers are responsible for user notification.
+ *
+ * @param {object} siteApi
+ * @param {object} scopeRow - Full scope list item with Id, Title, and odata.etag
+ * @param {string} newTitle
+ * @returns {Promise<{ updated: number, failed: number, errors: Error[] }>}
+ */
+export async function renameScopeEverywhere(siteApi, scopeRow, newTitle) {
+  const oldTitle = scopeRow.Title
+
+  // 1. Fetch referencing items BEFORE renaming to capture fresh etags
+  const { items } = await countScopeUsage(siteApi, oldTitle)
+
+  // 2. Rename the scope row itself (throws on ConcurrencyConflict or SP error)
+  await siteApi.list(LIST_SCOPES).updateItem(scopeRow.Id, { Title: newTitle }, scopeRow['odata.etag'])
+
+  // 3. Cascade PMScope updates; allSettled so one failure does not block others
+  const results = await Promise.allSettled(
+    items.map(({ listName, id, etag }) =>
+      siteApi.list(listName).updateItem(id, { PMScope: newTitle }, etag)
+    )
+  )
+
+  const errors = []
+  let updated = 0
+  let failed = 0
+  for (const result of results) {
+    if (result.status === 'fulfilled') {
+      updated++
+    } else {
+      failed++
+      errors.push(result.reason)
+    }
+  }
+
+  return { updated, failed, errors }
 }
