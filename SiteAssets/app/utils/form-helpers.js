@@ -1,4 +1,4 @@
-import { Container, FieldLabel, Text, Button, TextInput, PeoplePicker, ComboBox, FormField, Toast } from '../libs/nofbiz/nofbiz.base.js'
+import { Container, FieldLabel, Text, Button, TextInput, PeoplePicker, ComboBox, CheckBox, FormField, Toast } from '../libs/nofbiz/nofbiz.base.js'
 import { getSubCategoryOptions } from './definitions.js'
 import { GDPR_DESCRIPTIONS } from './constants.js'
 import { FIELD_HINTS } from './field-descriptions.js'
@@ -36,6 +36,23 @@ export function createLabeledField(labelText, inputComponent, required = false, 
   const props = { class: 'app-labeled-field' }
   if (description) props.tooltip = description
   return new FieldLabel(label, inputComponent, props)
+}
+
+/**
+ * A CheckBox with its label text to the right.
+ * The bundled CheckBox has no label prop, so the label comes from a FieldLabel
+ * (clicking the text toggles the box). `.app-checkbox-field` keeps the box
+ * from being stretched to the FieldLabel's full width.
+ * @param {string} labelText - Text shown next to the box
+ * @param {FormField<boolean>} formField - Bound boolean field
+ * @param {{ isDisabled?: boolean }} [opts]
+ * @returns {FieldLabel}
+ */
+export function createCheckBoxField(labelText, formField, { isDisabled = false } = {}) {
+  return new FieldLabel(labelText, new CheckBox(formField, { isDisabled }), {
+    position: 'right',
+    class: 'app-checkbox-field',
+  })
 }
 
 /**

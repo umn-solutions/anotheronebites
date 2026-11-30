@@ -1790,6 +1790,39 @@ select:focus-visible {
 }
 
 /* ==========================================================================
+   Checkbox with label (createCheckBoxField)
+   FieldLabel stretches its component to 100%; keep the checkbox box-sized.
+   ========================================================================== */
+
+.app-checkbox-field .nofbiz__fieldlabel__wrapper {
+	align-items: center;
+	gap: var(--space-sNudge);
+}
+
+.app-checkbox-field .nofbiz__fieldlabel__component-container {
+	flex: none;
+	width: auto;
+}
+
+.app-checkbox-field .nofbiz__fieldlabel__component-container > .nofbiz__checkbox {
+	width: 1.25em;
+}
+
+.app-checkbox-field .nofbiz__fieldlabel__label-text {
+	font-size: var(--font-size-300);
+	color: var(--color-fg-primary);
+}
+
+/* Plain sentence-case text, even inside an overline-labelled field */
+.app-checkbox-field .nofbiz__fieldlabel__label,
+.app-labeled-field .app-checkbox-field .nofbiz__fieldlabel__label {
+	text-transform: none;
+	letter-spacing: normal;
+	font-weight: var(--font-weight-regular);
+	margin: 0;
+}
+
+/* ==========================================================================
    Compatibility aliases (for existing code using old token names)
    ========================================================================== */
 

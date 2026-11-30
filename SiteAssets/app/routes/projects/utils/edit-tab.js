@@ -1,5 +1,5 @@
 import {
-  View, Container, Text, TextInput, DateInput, ComboBox, CheckBox, PeoplePicker, FormField, Button, Toast, Router
+  View, Container, Text, TextInput, DateInput, ComboBox, PeoplePicker, FormField, Button, Toast, Router
 } from '../../../libs/nofbiz/nofbiz.base.js'
 import { GDPR_CLASSIFICATIONS, TARGET_SCOPES, LIST_ALLOCATIONS, LIST_PROJECTS, PROJECT_STATUS_COMPLETED, PROJECT_ROLES } from '../../../utils/constants.js'
 import { canPerformAction, canChangeProjectRole } from '../../../utils/access-control.js'
@@ -8,7 +8,7 @@ import {
   createMultiPersonPicker, createGroupMemberPicker, createMultiTargetValuePicker,
   comboValue, optionToUserIdentity, userIdentityToOption, buildSubCategoryChildren, bindSubCategoryToCategory,
   resetComboToStored, resetPeoplePickerToStored, toIdentityList,
-  createGdprDescriptionBlock,
+  createGdprDescriptionBlock, createCheckBoxField,
 } from '../../../utils/form-helpers.js'
 import { getSubCategoryOptions } from '../../../utils/definitions.js'
 import { toImpactList, serializeImpacts, generateImpactId } from '../../../utils/impacts.js'
@@ -353,7 +353,7 @@ export function createEditTab({ project, umbrellaCtx, umbrellaCurrent, createUmb
         createLabeledField('Achieved Value', new TextInput(fields.achievedValueField, { placeholder: 'e.g. 420000', isDisabled: isClosed }), false, getFieldHint('project.impact', 'achievedValue')),
         createLabeledField('Achieved Date', new DateInput(fields.achievedDateField, { isDisabled: isClosed, format: 'yyyy-mm-dd' }), false, getFieldHint('project.impact', 'achievedDate')),
       ]),
-      createLabeledField('Validated', new CheckBox(fields.validatedField, { label: 'Mark as validated', isDisabled: isClosed }), false, getFieldHint('project.impact', 'validated')),
+      createLabeledField('Validated', createCheckBoxField('Mark as validated', fields.validatedField, { isDisabled: isClosed }), false, getFieldHint('project.impact', 'validated')),
     ], { class: 'app-impact-block' })
   }
 
