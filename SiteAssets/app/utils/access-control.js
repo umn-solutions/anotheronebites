@@ -378,3 +378,37 @@ export async function loadVisibilityContext(siteApi) {
     userScopes,
   }
 }
+
+/**
+ * Determine if the current user may edit another person's allocations.
+ * Allowed: siteAccessLevel === 'ADMIN' or same email (self-edit).
+ * Email comparison is case-insensitive.
+ *
+ * @param {string} targetEmail - email of the person whose allocation is being edited
+ * @param {string} userEmail - current user's email
+ * @param {'ADMIN'|'USER'|null} siteAccessLevel
+ * @returns {boolean}
+ */
+export function canEditAllocation(targetEmail, userEmail, siteAccessLevel) {
+  if (siteAccessLevel === 'ADMIN') return true
+  const target = (targetEmail || '').trim().toLowerCase()
+  const current = (userEmail || '').trim().toLowerCase()
+  return target !== '' && target === current
+}
+
+/**
+ * Determine if the current user may view another user's profile page.
+ * Allowed: siteAccessLevel === 'ADMIN' or same email (self).
+ * Email comparison is case-insensitive.
+ *
+ * @param {string} targetEmail - email of the profile owner
+ * @param {string} userEmail - current user's email
+ * @param {'ADMIN'|'USER'|null} siteAccessLevel
+ * @returns {boolean}
+ */
+export function canViewProfile(targetEmail, userEmail, siteAccessLevel) {
+  if (siteAccessLevel === 'ADMIN') return true
+  const target = (targetEmail || '').trim().toLowerCase()
+  const current = (userEmail || '').trim().toLowerCase()
+  return target !== '' && target === current
+}

@@ -221,7 +221,7 @@ var _spMockData = {
           TechProject: '',
           TechPhase: '',
           StartDate: '2025-08-01',
-          ExpectedEndDate: '2026-04-30',
+          ExpectedEndDate: '2027-02-28',
           GDPRClassification: 'Non-sensitive Personal Data: Other Information (OPD)',
           BusinessLine: 'HR',
           Product: 'Saba LMS',
@@ -299,7 +299,7 @@ var _spMockData = {
           TechProject: 'Dataiku',
           TechPhase: 'Dev',
           StartDate: '2026-01-20',
-          ExpectedEndDate: '2026-09-30',
+          ExpectedEndDate: '2027-01-31',
           GDPRClassification: 'Non-sensitive Personal Data: Other Information (OPD)',
           BusinessLine: 'GCM',
           Product: 'Credit Scoring Engine',
@@ -516,7 +516,7 @@ var _spMockData = {
           TechProject: '',
           TechPhase: '',
           StartDate: '2025-10-15',
-          ExpectedEndDate: '2026-06-30',
+          ExpectedEndDate: '2027-01-31',
           GDPRClassification: 'Non-sensitive Personal Data: Other Information (OPD)',
           BusinessLine: 'Finance',
           Product: 'Forge Pipeline',
@@ -554,7 +554,7 @@ var _spMockData = {
           TechProject: '',
           TechPhase: '',
           StartDate: '2026-01-10',
-          ExpectedEndDate: '2026-08-31',
+          ExpectedEndDate: '2027-01-31',
           GDPRClassification: 'Sensitive Personal Data (SPD)',
           BusinessLine: 'CCCO',
           Product: 'Shield Audit',
@@ -958,17 +958,20 @@ var _spMockData = {
       ],
     },
     Allocations: {
-      nextId: 14,
+      nextId: 17,
       fields: [
         { Title: 'Title', InternalName: 'Title', TypeAsString: 'Text', FieldTypeKind: 2, Indexed: true },
         { Title: 'ProjectUUID', InternalName: 'ProjectUUID', TypeAsString: 'Text', FieldTypeKind: 2, Indexed: true },
         { Title: 'UserEmail', InternalName: 'UserEmail', TypeAsString: 'Text', FieldTypeKind: 2, Indexed: true },
         { Title: 'UserDisplayName', InternalName: 'UserDisplayName', TypeAsString: 'Text', FieldTypeKind: 2, Indexed: false },
         { Title: 'AllocationPercent', InternalName: 'AllocationPercent', TypeAsString: 'Text', FieldTypeKind: 2, Indexed: false },
+        { Title: 'StartDate', InternalName: 'StartDate', TypeAsString: 'Text', FieldTypeKind: 2, Indexed: false },
+        { Title: 'EndDate', InternalName: 'EndDate', TypeAsString: 'Text', FieldTypeKind: 2, Indexed: false },
         { Title: 'UpdatedBy', InternalName: 'UpdatedBy', TypeAsString: 'Text', FieldTypeKind: 2, Indexed: false },
         { Title: 'UpdatedByEmail', InternalName: 'UpdatedByEmail', TypeAsString: 'Text', FieldTypeKind: 2, Indexed: true },
       ],
       items: [
+        // Id 5: John Doe on proj-007 (Pipeline, 25%). proj-007 expires Nov 30 (overdue) -> active in Nov only.
         {
           Id: 5,
           Title: 'uuid-proj-007_john.doe@example.com',
@@ -976,9 +979,12 @@ var _spMockData = {
           UserEmail: 'john.doe@example.com',
           UserDisplayName: 'John Doe',
           AllocationPercent: '0.25',
+          StartDate: '',
+          EndDate: '',
           UpdatedBy: _ui(_P.johnDoe[0], _P.johnDoe[1]),
           UpdatedByEmail: 'john.doe@example.com',
         },
+        // Id 6: Carlos Diaz on proj-012 (In Progress, 50%). proj-012 expires Nov 18 -> active in Nov only.
         {
           Id: 6,
           Title: 'uuid-proj-012_carlos.diaz@example.com',
@@ -986,9 +992,12 @@ var _spMockData = {
           UserEmail: 'carlos.diaz@example.com',
           UserDisplayName: 'Carlos Diaz',
           AllocationPercent: '0.5',
+          StartDate: '',
+          EndDate: '',
           UpdatedBy: _ui(_P.johnDoe[0], _P.johnDoe[1]),
           UpdatedByEmail: 'john.doe@example.com',
         },
+        // Id 7: Sarah Williams on proj-013 (In Progress, 60%). ExpectedEndDate extended to 2027-01-31 -> active Nov-Jan.
         {
           Id: 7,
           Title: 'uuid-proj-013_sarah.williams@example.com',
@@ -996,9 +1005,13 @@ var _spMockData = {
           UserEmail: 'sarah.williams@example.com',
           UserDisplayName: 'Sarah Williams',
           AllocationPercent: '0.6',
+          StartDate: '',
+          EndDate: '',
           UpdatedBy: _ui(_P.johnDoe[0], _P.johnDoe[1]),
           UpdatedByEmail: 'john.doe@example.com',
         },
+        // Id 8: Sarah Williams on proj-005 (Completed, CloseDate 2026-02-10). Historical period.
+        // EndDate mirrors the project CloseDate so the period is clearly in the past.
         {
           Id: 8,
           Title: 'uuid-proj-005_sarah.williams@example.com',
@@ -1006,9 +1019,12 @@ var _spMockData = {
           UserEmail: 'sarah.williams@example.com',
           UserDisplayName: 'Sarah Williams',
           AllocationPercent: '0.3',
+          StartDate: '',
+          EndDate: '2026-02-10',
           UpdatedBy: _ui(_P.johnDoe[0], _P.johnDoe[1]),
           UpdatedByEmail: 'john.doe@example.com',
         },
+        // Id 9: Alice Wong on proj-006 (Delayed, 40%). ExpectedEndDate extended to 2027-02-28 -> active Nov-Jan.
         {
           Id: 9,
           Title: 'uuid-proj-006_alice.wong@example.com',
@@ -1016,9 +1032,13 @@ var _spMockData = {
           UserEmail: 'alice.wong@example.com',
           UserDisplayName: 'Alice Wong',
           AllocationPercent: '0.4',
+          StartDate: '',
+          EndDate: '',
           UpdatedBy: _ui(_P.johnDoe[0], _P.johnDoe[1]),
           UpdatedByEmail: 'john.doe@example.com',
         },
+        // Id 10: Alice Wong on proj-014 (Pipeline, 70%). ExpectedEndDate extended to 2027-01-31 -> active Nov-Jan.
+        // Combined with proj-006 (40%) = 1.1 FTE = over-allocated in Nov, Dec, Jan.
         {
           Id: 10,
           Title: 'uuid-proj-014_alice.wong@example.com',
@@ -1026,9 +1046,13 @@ var _spMockData = {
           UserEmail: 'alice.wong@example.com',
           UserDisplayName: 'Alice Wong',
           AllocationPercent: '0.7',
+          StartDate: '',
+          EndDate: '',
           UpdatedBy: _ui(_P.johnDoe[0], _P.johnDoe[1]),
           UpdatedByEmail: 'john.doe@example.com',
         },
+        // Id 11: Bob Jones on proj-010 (Pipeline), FIRST dated period: 50% Nov-Dec 2026.
+        // Together with Id 14 this forms a dated split (50% -> 75% from Jan 2027).
         {
           Id: 11,
           Title: 'uuid-proj-010_bob.jones@example.com',
@@ -1036,9 +1060,12 @@ var _spMockData = {
           UserEmail: 'bob.jones@example.com',
           UserDisplayName: 'Bob Jones',
           AllocationPercent: '0.5',
+          StartDate: '2026-11-01',
+          EndDate: '2026-12-31',
           UpdatedBy: _ui(_P.johnDoe[0], _P.johnDoe[1]),
           UpdatedByEmail: 'john.doe@example.com',
         },
+        // Id 12: John Doe on proj-015 (Pipeline, 50%). Titan goes to 2027-03-31 -> active Nov-Jan (planned layer).
         {
           Id: 12,
           Title: 'uuid-proj-015_john.doe@example.com',
@@ -1046,9 +1073,12 @@ var _spMockData = {
           UserEmail: 'john.doe@example.com',
           UserDisplayName: 'John Doe',
           AllocationPercent: '0.5',
+          StartDate: '',
+          EndDate: '',
           UpdatedBy: _ui(_P.johnDoe[0], _P.johnDoe[1]),
           UpdatedByEmail: 'john.doe@example.com',
         },
+        // Id 13: Maria Garcia on proj-004 (Pipeline, 30%). proj-004 expires Nov 30 -> active in Nov only.
         {
           Id: 13,
           Title: 'uuid-proj-004_maria.garcia@example.com',
@@ -1056,8 +1086,93 @@ var _spMockData = {
           UserEmail: 'maria.garcia@example.com',
           UserDisplayName: 'Maria Garcia',
           AllocationPercent: '0.3',
+          StartDate: '',
+          EndDate: '',
           UpdatedBy: _ui(_P.johnDoe[0], _P.johnDoe[1]),
           UpdatedByEmail: 'john.doe@example.com',
+        },
+        // Id 14: Bob Jones on proj-010, SECOND dated period: 75% from Jan 2027 (open end).
+        // Forms a split with Id 11: 50% Nov-Dec, 75% Jan+.
+        {
+          Id: 14,
+          Title: 'uuid-proj-010_bob.jones@example.com',
+          ProjectUUID: 'uuid-proj-010',
+          UserEmail: 'bob.jones@example.com',
+          UserDisplayName: 'Bob Jones',
+          AllocationPercent: '0.75',
+          StartDate: '2027-01-01',
+          EndDate: '',
+          UpdatedBy: _ui(_P.johnDoe[0], _P.johnDoe[1]),
+          UpdatedByEmail: 'john.doe@example.com',
+        },
+        // Id 15: Alex Martin on proj-008 (In Progress, 50%). Alex Martin is NOT in P4P scope.
+        // ExpectedEndDate extended to 2027-01-31 -> active Nov-Jan (outside-P4P person in window).
+        {
+          Id: 15,
+          Title: 'uuid-proj-008_alex.martin@example.com',
+          ProjectUUID: 'uuid-proj-008',
+          UserEmail: 'alex.martin@example.com',
+          UserDisplayName: 'Alex Martin',
+          AllocationPercent: '0.5',
+          StartDate: '',
+          EndDate: '',
+          UpdatedBy: _ui(_P.johnDoe[0], _P.johnDoe[1]),
+          UpdatedByEmail: 'john.doe@example.com',
+        },
+        // Id 16: Carlos Diaz on proj-010 (Pipeline, 60%). Active Dec 2026 - Jan 2027 (planned layer).
+        {
+          Id: 16,
+          Title: 'uuid-proj-010_carlos.diaz@example.com',
+          ProjectUUID: 'uuid-proj-010',
+          UserEmail: 'carlos.diaz@example.com',
+          UserDisplayName: 'Carlos Diaz',
+          AllocationPercent: '0.6',
+          StartDate: '2026-12-01',
+          EndDate: '2027-01-31',
+          UpdatedBy: _ui(_P.johnDoe[0], _P.johnDoe[1]),
+          UpdatedByEmail: 'john.doe@example.com',
+        },
+      ],
+    },
+
+    UserProfiles: {
+      nextId: 5,
+      fields: [
+        { Title: 'Title', InternalName: 'Title', TypeAsString: 'Text', FieldTypeKind: 2, Indexed: true },
+        { Title: 'User', InternalName: 'User', TypeAsString: 'Text', FieldTypeKind: 2, Indexed: false },
+        { Title: 'UserEmail', InternalName: 'UserEmail', TypeAsString: 'Text', FieldTypeKind: 2, Indexed: true },
+        { Title: 'Role', InternalName: 'Role', TypeAsString: 'Text', FieldTypeKind: 2, Indexed: false },
+      ],
+      // 4 seed profiles. Bob Jones, Jane Smith, Carlos Diaz intentionally missing
+      // so the "Sync P4P profiles" button on the setup page has work to do.
+      items: [
+        {
+          Id: 1,
+          Title: _P.johnDoe[1],
+          User: _ui(_P.johnDoe[0], _P.johnDoe[1]),
+          UserEmail: _P.johnDoe[0],
+          Role: 'Project Manager',
+        },
+        {
+          Id: 2,
+          Title: _P.mariaGarcia[1],
+          User: _ui(_P.mariaGarcia[0], _P.mariaGarcia[1]),
+          UserEmail: _P.mariaGarcia[0],
+          Role: 'Senior Project Manager',
+        },
+        {
+          Id: 3,
+          Title: _P.sarahWilliams[1],
+          User: _ui(_P.sarahWilliams[0], _P.sarahWilliams[1]),
+          UserEmail: _P.sarahWilliams[0],
+          Role: 'Lean Lead',
+        },
+        {
+          Id: 4,
+          Title: _P.aliceWong[1],
+          User: _ui(_P.aliceWong[0], _P.aliceWong[1]),
+          UserEmail: _P.aliceWong[0],
+          Role: 'Business Analyst',
         },
       ],
     },

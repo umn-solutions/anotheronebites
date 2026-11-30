@@ -104,8 +104,16 @@ export const SCHEMA = {
     { title: 'UserEmail', indexed: true },
     { title: 'UserDisplayName' },
     { title: 'AllocationPercent' },
+    { title: 'StartDate' },
+    { title: 'EndDate' },
     { title: 'UpdatedBy' },
     { title: 'UpdatedByEmail', indexed: true },
+  ],
+
+  UserProfiles: [
+    { title: 'User' },
+    { title: 'UserEmail', indexed: true },
+    { title: 'Role' },
   ],
 
   Drafts: [

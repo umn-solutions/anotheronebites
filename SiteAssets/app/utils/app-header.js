@@ -54,6 +54,8 @@ const SECTION_LABELS = {
   'proposals': 'Proposals',
   'admin': 'Admin',
   'drafts': 'My Drafts',
+  // 'My Profile' matches the static crumb so breadcrumbHTML collapses to "Home / My Profile"
+  'profile': 'My Profile',
 }
 
 // null = dynamic crumb read from document.title after route renders
@@ -66,6 +68,7 @@ const CRUMB_LABELS = {
   'proposals/detail': null,
   'admin': 'Admin Area',
   'drafts': 'My Drafts',
+  'profile': 'My Profile',
 }
 
 function parseRoute(to) {
@@ -158,6 +161,7 @@ function rightActionsHTML(isHome, user) {
     return `
       ${adminBtn}
       <button class="app-header__btn app-btn-secondary nofbiz__button" data-nav="drafts">My Drafts</button>
+      <button class="app-header__btn app-btn-secondary nofbiz__button" data-nav="profile">My Profile</button>
       <div class="app-header__create">
         <button class="app-header__btn app-btn-primary nofbiz__button" data-nav-create aria-haspopup="true" aria-expanded="false">Create&hellip;</button>
         <div class="app-header__create-menu" role="menu">

@@ -1,13 +1,19 @@
 import {
   defineRoute, ViewSwitcher, View, Container, Text, Card, LinkButton, Button, SiteApi, SystemError, CurrentUser, Toast
 } from '../../libs/nofbiz/nofbiz.base.js'
-import { exportSiteDataToExcel } from '../../utils/export-excel.js'
-import { LIST_DEFINITIONS, LIST_SCOPES, P4P_SCOPE_TITLE } from '../../utils/constants.js'
+import { exportSiteDataToExcel, exportLastUpdatesToExcel } from '../../utils/export-excel.js'
+import { LIST_DEFINITIONS, LIST_SCOPES, LIST_PROJECTS, LIST_PROGRAMS, P4P_SCOPE_TITLE } from '../../utils/constants.js'
 import { getPlatformMemberOptions } from '../../utils/members.js'
 import { getP4PMembers } from '../../utils/scopes.js'
+import { buildDefsFromItems } from '../../utils/definitions.js'
 import { createDefinitionsTab } from './utils/definitions-tab.js'
 import { createTeamTab } from './utils/team-tab.js'
 import { createScopesTab } from './utils/scopes-tab.js'
+import { createImportTab } from './utils/import-tab.js'
+import { createPeopleTab } from './utils/people-tab.js'
+import { createAllocationEditor } from '../../utils/allocation-editor.js'
+import { createProjectPicker } from '../../utils/project-picker.js'
+import { isAllocatableProject } from '../../utils/allocations.js'
 
 export default defineRoute(async (config) => {
   config.setRouteTitle('Admin Area')
@@ -30,11 +36,15 @@ export default defineRoute(async (config) => {
   const siteApi = new SiteApi()
   const listApi = siteApi.list(LIST_DEFINITIONS)
   const scopesListApi = siteApi.list(LIST_SCOPES)
-  const [initialItems, scopeItems, memberOptions] = await Promise.all([
+  const [initialItems, scopeItems, memberOptions, allProjects, allPrograms] = await Promise.all([
     listApi.getItems(),
     scopesListApi.getItems(),
     getPlatformMemberOptions(siteApi),
+    siteApi.list(LIST_PROJECTS).getItems(),
+    siteApi.list(LIST_PROGRAMS).getItems(),
   ])
+
+  const defs = buildDefsFromItems(initialItems)
 
   // ------------------------------------------------------------------
   // Ensure P4P scope exists (idempotent). P4P is the allocation pool
@@ -61,14 +71,78 @@ export default defineRoute(async (config) => {
   // p4pMembers: UserIdentity[] from the P4P scope (allocation pool)
   const p4pMembers = getP4PMembers(scopeItems)
 
+  // projectsByUUID map -- used by editor callbacks to resolve project objects
+  const projectsByUUID = new Map(allProjects.map(p => [p.UUID, p]))
+
+  // Single allocation editor shared across all admin tabs
+  const editor = createAllocationEditor({ siteApi })
+  const picker = createProjectPicker()
+
+  // onEditAllocation: open editor for a specific person + project
+  function onEditAllocation({ projectUUID, person, existingRows }) {
+    const project = projectsByUUID.get(projectUUID)
+    if (!project) {
+      Toast.error('Project not found')
+      return
+    }
+    editor.open({
+      project,
+      person,
+      rows: existingRows,
+      onSaved: () => teamTabReload(),
+    })
+  }
+
+  // onAddAllocation: pick a project first, then open editor
+  function onAddAllocation({ email, displayName, allocations = [] }) {
+    const person = { email, displayName }
+    const openProjects = allProjects.filter(isAllocatableProject)
+    picker.open({
+      projects: openProjects,
+      person,
+      allocations,  // person's current rows: an existing project opens with its periods
+      onPicked: (project, existingRows) => {
+        editor.open({
+          project,
+          person,
+          rows: existingRows,
+          onSaved: () => teamTabReload(),
+        })
+      },
+    })
+  }
+
   const { tabGroup: definitionsTabGroup } = createDefinitionsTab({
     listApi,
     initialItems,
     categoryMap: CATEGORY_MAP,
   })
 
-  const teamView = await createTeamTab({ siteApi, p4pMembers })
-  const scopesView = createScopesTab({ listApi: scopesListApi, scopeItems, memberOptions })
+  const { view: teamView, onActivate: teamTabOnActivate, reload: teamTabReload } = await createTeamTab({
+    siteApi,
+    p4pMembers,
+    onEditAllocation,
+    onAddAllocation,
+  })
+  const { view: peopleView, onActivate: peopleTabOnActivate } = await createPeopleTab({
+    siteApi,
+    scopeItems,
+    p4pMembers,
+    editor,
+    picker,
+  })
+  const { view: scopesView, onActivate: scopesTabOnActivate } = createScopesTab({ listApi: scopesListApi, scopeItems, memberOptions, siteApi })
+
+  const user = new CurrentUser()
+  const currentUserIdentity = { email: user.get('email'), displayName: user.get('displayName') }
+  const importView = createImportTab({
+    siteApi,
+    defs,
+    scopeItems,
+    existingProjects: allProjects,
+    existingPrograms: allPrograms,
+    currentUserIdentity,
+  })
 
   // ------------------------------------------------------------------
   // Sidebar Navigation
@@ -76,8 +150,10 @@ export default defineRoute(async (config) => {
 
   const NAV_ITEMS = [
     { key: 'definitions', label: 'Definitions' },
-    { key: 'team', label: 'Capacity Tracker' },
+    { key: 'team', label: 'Capacity' },
+    { key: 'people', label: 'People' },
     { key: 'scopes', label: 'Scopes' },
+    { key: 'import', label: 'Import' },
   ]
 
   const navContainers = new Map()
@@ -112,11 +188,18 @@ export default defineRoute(async (config) => {
     [
       ['definitions', new View([definitionsTabGroup])],
       ['team', teamView],
+      ['people', peopleView],
       ['scopes', scopesView],
+      ['import', importView],
     ],
     {
       containerSelector: '#admin-switcher-target',
-      onRefreshHandler: (activeViewName) => setActiveNav(activeViewName),
+      onRefreshHandler: (activeViewName) => {
+        setActiveNav(activeViewName)
+        if (activeViewName === 'team') teamTabOnActivate()
+        if (activeViewName === 'people') peopleTabOnActivate()
+        if (activeViewName === 'scopes') scopesTabOnActivate()
+      },
     }
   )
 
@@ -146,15 +229,35 @@ export default defineRoute(async (config) => {
     },
   })
 
+  const exportUpdatesBtn = new Button('Export last updates', {
+    variant: 'primary',
+    class: 'app-btn-primary',
+    onClickHandler: async () => {
+      exportUpdatesBtn.isLoading = true
+      const loading = Toast.loading('Exporting last updates...')
+      try {
+        await exportLastUpdatesToExcel(siteApi)
+        loading.success('Export ready')
+      } catch (err) {
+        console.error('[Admin export last updates] failed', err)
+        loading.error('Export failed')
+      } finally {
+        exportUpdatesBtn.isLoading = false
+      }
+    },
+  })
+
   const pageHeader = new Card([
     new Container([
       new Text('Admin Area', { type: 'h2' }),
       new Container([
         new LinkButton('Back to Home', '/', { variant: 'secondary' }),
+        exportUpdatesBtn,
         exportBtn,
       ], { class: 'app-detail-header-actions' }),
     ], { class: 'app-detail-header' }),
   ], { class: 'app-detail-header-card' })
 
-  return [pageHeader, layoutContainer]
+  // Dialogs render hidden; Router calls render() when they're in the return array
+  return [pageHeader, layoutContainer, editor.dialog, picker.dialog]
 })

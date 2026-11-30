@@ -1,0 +1,450 @@
+/* allocations.css -- styles for the Allocations editor and profile allocation lists */
+
+/* ==========================================================================
+   Allocation editor (utils/allocation-editor.js)
+   Classes: app-alloc-editor__*
+   ========================================================================== */
+
+/* Subtitle line: "Person on Project Title" */
+.app-alloc-editor__subtitle {
+  font-size: var(--font-size-300);
+  font-weight: var(--font-weight-semibold);
+  color: var(--app-fg);
+  margin: 0 0 var(--space-xs) 0;
+}
+
+/* Muted project-window hint line */
+.app-alloc-editor__hint {
+  font-size: var(--font-size-200);
+  color: var(--app-fg-muted);
+  margin: 0;
+}
+
+/* Container holding all period rows + Add period button */
+.app-alloc-editor__periods {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sNudge);
+}
+
+/* One period row: From | To | % | Remove (4-column grid) */
+.app-alloc-editor__period-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto auto;
+  gap: var(--space-sNudge);
+  align-items: end;
+}
+
+/* The rows form a table: the global form-label rhythm (bottom margin, uppercase
+   overline) is dropped here so inputs and the Remove action share one baseline. */
+.app-alloc-editor__period-row .app-labeled-field {
+  margin-bottom: 0;
+}
+
+.app-alloc-editor__period-row .app-labeled-field .nofbiz__fieldlabel__label {
+  font-size: var(--font-size-200);
+  font-weight: var(--font-weight-regular);
+  text-transform: none;
+  letter-spacing: normal;
+  color: var(--color-fg-secondary);
+}
+
+/* Column labels show once (first row acts as the header). Later rows keep their
+   labels for screen readers, visually hidden. */
+.app-alloc-editor__period-row ~ .app-alloc-editor__period-row .app-labeled-field .nofbiz__fieldlabel__label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Remove: quiet text action on the input baseline (any button variant) */
+.app-alloc-editor__period-row .app-alloc-editor__period-remove.nofbiz__button {
+  align-self: end;
+  width: auto;
+  min-width: 0;
+  flex: none;
+  height: 2rem;
+  margin: 0;
+  padding: 0 var(--space-sNudge);
+  background: none;
+  border-color: transparent;
+  box-shadow: none;
+  font-size: var(--font-size-200);
+  font-weight: var(--font-weight-regular);
+  color: var(--color-fg-secondary);
+}
+
+.app-alloc-editor__period-row .app-alloc-editor__period-remove.nofbiz__button:hover {
+  background: none;
+  color: var(--color-danger-fg);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* On narrow viewports: stack to 2 columns (From+To on first row, %+Remove on second) */
+@media (max-width: 600px) {
+  .app-alloc-editor__period-row {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* Add period button: compact, quiet, left-aligned */
+.app-alloc-editor__add-btn {
+  align-self: flex-start;
+  height: 28px;
+}
+
+.app-alloc-editor__add-btn.nofbiz__button,
+.app-alloc-editor__add-btn .nofbiz__button {
+  width: auto;
+  flex: none;
+  min-width: 0;
+  font-size: var(--font-size-200);
+}
+
+/* Validation messages area below the period rows */
+.app-alloc-editor__validation {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+/* Hides the validation container when empty (no errors/warnings) */
+.app-alloc-editor__validation:empty {
+  display: none;
+}
+
+/* Individual error message */
+.app-alloc-editor__error-item {
+  font-size: var(--font-size-200);
+  color: var(--app-danger);
+  margin: 0;
+}
+
+/* Individual warning message */
+.app-alloc-editor__warning-item {
+  font-size: var(--font-size-200);
+  color: var(--color-warning-fg);
+  margin: 0;
+}
+
+/* Footer row: space-between for left (Remove allocation) and right (Cancel + Save) */
+.app-alloc-editor__footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-top: var(--stroke-thin) solid var(--app-border-subtle);
+  padding-top: var(--space-sNudge);
+  margin-top: var(--space-sNudge);
+  gap: var(--space-sNudge);
+}
+
+/* Left side of footer (Remove allocation button, or empty spacer) */
+.app-alloc-editor__footer-left {
+  display: flex;
+  gap: var(--space-sNudge);
+}
+
+/* Right side of footer (Cancel + Save buttons) */
+.app-alloc-editor__footer-right {
+  display: flex;
+  gap: var(--space-sNudge);
+}
+
+/* Prevent form-control width:25ch from overflowing footer buttons */
+.app-alloc-editor__footer .nofbiz__button {
+  width: auto;
+  flex: none;
+  min-width: 0;
+}
+
+/* Suppress the SPARC dialog's empty native footer element.
+   The allocation editor and other app-modal-shell dialogs render their own
+   footer controls inside the content array; the SPARC footer div stays empty
+   and its border-top creates an unwanted band. */
+.app-modal-shell .nofbiz__dialog__footer:empty {
+  display: none;
+  padding: 0;
+  border: none;
+}
+
+/* Confirmation text shown instead of period rows when Remove all is pending */
+.app-alloc-editor__confirm-text {
+  font-size: var(--font-size-300);
+  color: var(--app-fg);
+  margin: 0;
+  padding: var(--space-sNudge) 0;
+}
+
+/* ==========================================================================
+   Project capacity tab (routes/projects/utils/capacity-tab.js)
+   Classes: app-proj-cap__*
+   ========================================================================== */
+
+/* Outer section wrapper */
+.app-proj-cap__section {
+  margin-bottom: var(--app-section-gap);
+}
+
+/* ---- Team heading row: "Team" + actions (add buttons) on right ---- */
+
+.app-proj-cap__team-heading-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sNudge);
+  margin-bottom: var(--space-l);
+}
+
+/* The heading margin would push "Team" off the actions' centre line */
+.app-proj-cap__team-heading-row .app-cap-section-heading {
+  margin: 0;
+}
+
+/* Actions container (add my + add person row) */
+.app-proj-cap__team-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sNudge);
+  flex-wrap: wrap;
+}
+
+/* Add person inline row: ComboBox + Add button */
+.app-proj-cap__add-person-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sNudge);
+}
+
+/* Constrain the person ComboBox width (the combo itself must not outgrow its box) */
+.app-proj-cap__add-combo {
+  width: 220px;
+  flex: none;
+}
+
+.app-proj-cap__add-combo .nofbiz__combobox {
+  width: 100%;
+  min-width: 0;
+}
+
+/* Compact button sizing inside actions */
+.app-proj-cap__team-actions .nofbiz__button {
+  width: auto;
+  flex: none;
+  min-width: 0;
+}
+
+/* ---- Team table (CSS grid, no <table> element) ---- */
+
+.app-proj-cap__team-table {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Table row: Person | Periods | Now | All projects this month | Actions */
+.app-proj-cap__team-row {
+  display: grid;
+  grid-template-columns: minmax(140px, 1.5fr) minmax(120px, 2fr) 120px 140px 60px;
+  align-items: center;
+  gap: var(--space-l);
+  padding: var(--space-sNudge) 0;
+  border-bottom: var(--stroke-thin) solid var(--color-stroke-subtle);
+}
+
+.app-proj-cap__team-row:first-child {
+  border-top: var(--stroke-thin) solid var(--color-stroke-subtle);
+}
+
+/* Header row */
+.app-proj-cap__team-row--header {
+  padding: var(--space-xs) 0;
+  border-bottom: var(--stroke-thin) solid var(--color-stroke-subtle);
+}
+
+.app-proj-cap__th {
+  font-size: var(--font-size-200);
+  color: var(--color-fg-secondary);
+  font-weight: var(--font-weight-regular);
+}
+
+.app-proj-cap__th--num {
+  text-align: right;
+}
+
+/* ---- Person cell: avatar (28px) + name + roles ---- */
+
+.app-proj-cap__person-cell {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sNudge);
+  min-width: 0;
+}
+
+/* 28px override on shared app-cap-avatar */
+.app-proj-cap__avatar--sm {
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  font-size: var(--font-size-100);
+}
+
+.app-proj-cap__person-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.app-proj-cap__person-name {
+  font-size: var(--font-size-300);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-fg-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Comma-separated roles: 12px secondary */
+.app-proj-cap__person-roles {
+  font-size: var(--font-size-200);
+  color: var(--color-fg-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---- Periods cell ---- */
+
+.app-proj-cap__periods-cell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+/* Period line: percent in a fixed tabular column, then the date range */
+.app-proj-cap__period-line {
+  display: flex;
+  gap: var(--space-sNudge);
+  font-size: var(--font-size-200);
+  color: var(--color-fg-secondary);
+  margin: 0;
+}
+
+.app-proj-cap__period-pct {
+  min-width: 2.75rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--font-weight-medium);
+  color: var(--color-fg-primary);
+}
+
+.app-proj-cap__period-dates {
+  font-variant-numeric: tabular-nums;
+}
+
+.app-proj-cap__period-line--empty {
+  color: var(--color-fg-tertiary);
+}
+
+/* ---- Now cell: tabular, right-aligned ---- */
+
+.app-proj-cap__now-cell {
+  font-size: var(--font-size-300);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-fg-primary);
+  text-align: right;
+}
+
+.app-proj-cap__now-cell--future {
+  font-size: var(--font-size-200);
+  color: var(--color-fg-secondary);
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* ---- Overall load cell: tabular, right-aligned, async update ---- */
+
+.app-proj-cap__overall-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.app-proj-cap__overall-loading {
+  font-size: var(--font-size-200);
+  color: var(--color-fg-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.app-proj-cap__overall-pct {
+  font-size: var(--font-size-300);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-fg-primary);
+}
+
+.app-proj-cap__overall-pct--over {
+  color: var(--color-danger-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
+/* "Over allocated" label -- uses app-cap-danger-text from capacity.css */
+.app-proj-cap__over-label {
+  font-size: var(--font-size-100);
+}
+
+.app-proj-cap__overall-error {
+  font-size: var(--font-size-200);
+  color: var(--color-fg-tertiary);
+}
+
+/* ---- Actions cell ---- */
+
+.app-proj-cap__actions-cell {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* Ensure text-btn width stays auto in this context */
+.app-proj-cap__actions-cell .nofbiz__button {
+  width: auto;
+  flex: none;
+  min-width: 0;
+}
+
+/* ---- Empty text ---- */
+
+.app-proj-cap__empty-text {
+  font-size: var(--font-size-300);
+  color: var(--color-fg-secondary);
+  margin: var(--space-sNudge) 0 0;
+}
+
+/* ---- Responsive ---- */
+
+@media (max-width: 720px) {
+  .app-proj-cap__team-row {
+    grid-template-columns: 1fr;
+    gap: var(--space-xs);
+  }
+
+  .app-proj-cap__th--num,
+  .app-proj-cap__now-cell,
+  .app-proj-cap__overall-cell {
+    text-align: left;
+    align-items: flex-start;
+  }
+
+  .app-proj-cap__team-row--header {
+    display: none;
+  }
+
+  .app-proj-cap__team-heading-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

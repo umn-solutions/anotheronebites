@@ -132,3 +132,53 @@ export function buildProjectPayload(opts) {
 
   return { uuid, payload }
 }
+
+/**
+ * Build a Projects list MERGE payload from a diff of changed fields.
+ * Only includes SP field names that are present in changedFields.
+ * Locked fields (UUID, Title, Role, ProjectManager, etc.) are never included.
+ *
+ * changedFields keys (logical) -> SP field names:
+ *   context -> Context
+ *   objectives -> Objectives
+ *   projectType -> ProjectType
+ *   subCategory -> SubCategory
+ *   techProject -> TechProject
+ *   techPhase -> TechPhase
+ *   startDate -> StartDate
+ *   expectedEndDate -> ExpectedEndDate
+ *   gdprClassification -> GDPRClassification
+ *   businessLine -> BusinessLine
+ *   product -> Product
+ *   sponsors -> Sponsor  (UserIdentity[] array -- replaces whole list)
+ *   stakeholders -> Stakeholders  (UserIdentity[] array -- replaces whole list)
+ *   spoc -> SPOC + SPOCEmail  (only for Contributing projects)
+ *   status -> Status
+ *
+ * @param {object} changedFields
+ * @returns {Record<string, unknown>}
+ */
+export function buildProjectUpdatePayload(changedFields) {
+  const payload = {}
+
+  if ('context' in changedFields) payload.Context = changedFields.context
+  if ('objectives' in changedFields) payload.Objectives = changedFields.objectives
+  if ('projectType' in changedFields) payload.ProjectType = changedFields.projectType
+  if ('subCategory' in changedFields) payload.SubCategory = changedFields.subCategory
+  if ('techProject' in changedFields) payload.TechProject = changedFields.techProject
+  if ('techPhase' in changedFields) payload.TechPhase = changedFields.techPhase
+  if ('startDate' in changedFields) payload.StartDate = changedFields.startDate
+  if ('expectedEndDate' in changedFields) payload.ExpectedEndDate = changedFields.expectedEndDate
+  if ('gdprClassification' in changedFields) payload.GDPRClassification = changedFields.gdprClassification
+  if ('businessLine' in changedFields) payload.BusinessLine = changedFields.businessLine
+  if ('product' in changedFields) payload.Product = changedFields.product
+  if ('sponsors' in changedFields) payload.Sponsor = changedFields.sponsors
+  if ('stakeholders' in changedFields) payload.Stakeholders = changedFields.stakeholders
+  if ('spoc' in changedFields) {
+    payload.SPOC = changedFields.spoc
+    payload.SPOCEmail = changedFields.spoc.email
+  }
+  if ('status' in changedFields) payload.Status = changedFields.status
+
+  return payload
+}

@@ -13,6 +13,7 @@ import {
 import { getSubCategoryOptions } from '../../../utils/definitions.js'
 import { toImpactList, serializeImpacts, generateImpactId } from '../../../utils/impacts.js'
 import { getFieldHint } from '../../../utils/field-descriptions.js'
+import { normalizeAllocation, endAllocationsForPerson } from '../../../utils/allocations.js'
 
 export function createEditTab({ project, umbrellaCtx, umbrellaCurrent, createUmbrellaPicker, seedUmbrellaCurrent, resolveUmbrellaOption = null, projectTypes, techProjects, techPhases, projectStatuses, businessLines, targetTypes, targetValueTypes, effectiveRole, siteApi, pmMemberOptions, allocations, pmScopeOptions = [], deleteButton = null, subCategoryMap = null, isClosed = false, onProjectSaved = null, userEmail = '', siteAccessLevel = null }) {
 
@@ -536,13 +537,21 @@ export function createEditTab({ project, umbrellaCtx, umbrellaCurrent, createUmb
   // -------------------------------------------------------------------
 
   function deleteAllocationByEmail(email) {
-    const record = allocations.find(a =>
-      (a.UserEmail || '').toLowerCase() === email.toLowerCase()
-    )
-    if (!record) return Promise.resolve()
-    return siteApi.list(LIST_ALLOCATIONS).deleteItem(record.Id, record['odata.etag'])
-      .catch((err) => {
-        console.warn('[EditTab] deleteAllocationByEmail failed', { email, err })
+    const rows = allocations
+      .filter(a => (a.UserEmail || '').toLowerCase() === email.toLowerCase())
+      .map(normalizeAllocation)
+    if (rows.length === 0) return Promise.resolve()
+    const todayStr = new Date().toISOString().split('T')[0]
+    const actor = { email: userEmail || email, displayName: userEmail || email }
+    return endAllocationsForPerson({ siteApi, rows, today: todayStr, actor })
+      .then(failures => {
+        if (failures.length > 0) {
+          console.warn('[EditTab] deleteAllocationByEmail: some rows failed', { email, failures })
+          Toast.warning('Could not fully remove allocation for ' + email)
+        }
+      })
+      .catch(err => {
+        console.warn('[EditTab] deleteAllocationByEmail unexpected error', { email, err })
         Toast.warning('Could not remove allocation for ' + email)
       })
   }

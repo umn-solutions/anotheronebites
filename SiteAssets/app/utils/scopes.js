@@ -84,3 +84,43 @@ export function getDefaultUserScope(scopeItems, userEmail) {
   })
   return match ? { label: match.Title, value: match.Title } : null
 }
+
+// ---------------------------------------------------------------------------
+// Shared write helpers (used by scopes-tab and people-tab)
+// ---------------------------------------------------------------------------
+
+/**
+ * Add a member to a scope row via updateItem.
+ * No-ops if the person is already a member (case-insensitive email comparison).
+ * Throws on SP error -- caller is responsible for catch + Toast.
+ *
+ * @param {object} listApi - ListApi for the Scopes list
+ * @param {object} row - Scope list item (must have Id, Members, odata.etag)
+ * @param {{ email: string, displayName: string }} identity
+ * @returns {Promise<void>}
+ */
+export async function addScopeMember(listApi, row, identity) {
+  const members = Array.isArray(row.Members) ? row.Members : []
+  const emailLower = (identity.email || '').toLowerCase()
+  const alreadyMember = members.some(m => (m.email || '').toLowerCase() === emailLower)
+  if (alreadyMember) return
+  const newMembers = [...members, { email: identity.email, displayName: identity.displayName }]
+  await listApi.updateItem(row.Id, { Members: newMembers }, row['odata.etag'])
+}
+
+/**
+ * Remove a member from a scope row via updateItem.
+ * No-ops if the person is not a member.
+ * Throws on SP error -- caller is responsible for catch + Toast.
+ *
+ * @param {object} listApi - ListApi for the Scopes list
+ * @param {object} row - Scope list item (must have Id, Members, odata.etag)
+ * @param {string} email - email of the member to remove (case-insensitive)
+ * @returns {Promise<void>}
+ */
+export async function removeScopeMember(listApi, row, email) {
+  const emailLower = (email || '').toLowerCase()
+  const members = Array.isArray(row.Members) ? row.Members : []
+  const newMembers = members.filter(m => (m.email || '').toLowerCase() !== emailLower)
+  await listApi.updateItem(row.Id, { Members: newMembers }, row['odata.etag'])
+}

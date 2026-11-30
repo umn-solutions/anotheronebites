@@ -1,0 +1,359 @@
+/* Profile page styles -- scoped to .profile-route */
+
+/* ============================================================
+   PAGE COLUMN
+   ============================================================ */
+
+.profile-route .app-profile-page {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: var(--space-l);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xxxl);
+}
+
+/* ============================================================
+   HEADER -- flat, no card
+   ============================================================ */
+
+.profile-route .app-profile-header {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-l);
+  padding-bottom: var(--space-l);
+  border-bottom: var(--stroke-thin) solid var(--color-stroke-subtle);
+}
+
+/* Avatar: neutral 40px circle */
+.profile-route .app-profile-avatar {
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  border-radius: 50%;
+  background: var(--color-bg-secondary);
+  color: var(--color-fg-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.profile-route .app-profile-avatar span {
+  font-size: var(--font-size-200);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1;
+}
+
+/* Info column */
+.profile-route .app-profile-header-info {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  flex: 1;
+  min-width: 0;
+}
+
+.profile-route .app-profile-name {
+  font-size: var(--font-size-700);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-fg-primary);
+  margin: 0;
+  line-height: 1.2;
+}
+
+/* Meta row: role, scopes, email -- flex gap, no separator chars */
+.profile-route .app-profile-meta-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-sNudge);
+}
+
+.profile-route .app-profile-meta-item {
+  font-size: var(--font-size-200);
+  color: var(--color-fg-secondary);
+}
+
+.profile-route .app-profile-meta-email {
+  color: var(--color-fg-tertiary);
+}
+
+/* Admin / info notes */
+.profile-route .app-profile-admin-note {
+  font-size: var(--font-size-200);
+  color: var(--color-fg-tertiary);
+  margin: 0;
+}
+
+.profile-route .app-profile-non-p4p-note {
+  font-size: var(--font-size-200);
+  color: var(--color-fg-secondary);
+  margin: 0;
+}
+
+.profile-route .app-profile-setup-hint {
+  font-size: var(--font-size-200);
+  color: var(--color-warning-fg);
+  margin: 0;
+}
+
+/* Role editor -- admin, right side of header */
+.profile-route .app-profile-role-wrap {
+  flex-shrink: 0;
+  display: flex;
+  align-items: flex-start;
+}
+
+/* Hidden placeholder for non-admin role editor */
+.profile-route .app-profile-role-wrap--hidden {
+  display: none;
+}
+
+/* Role editor internals (sentence case label, compact layout) */
+.profile-route .app-profile-role-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-xs);
+}
+
+.profile-route .app-profile-role-label {
+  font-size: var(--font-size-200);
+  color: var(--color-fg-secondary);
+  font-weight: var(--font-weight-regular);
+}
+
+.profile-route .app-profile-role-edit-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sNudge);
+  flex-wrap: nowrap;
+}
+
+/* ComboBox constrained to ~220px inside the editor */
+.profile-route .app-profile-role-combo {
+  width: 220px;
+  flex: none;
+}
+
+/* Prevent form-control full width on the Save button */
+.profile-route .app-profile-role-save-btn.nofbiz__button,
+.profile-route .app-profile-role-save-btn .nofbiz__button {
+  width: auto;
+  flex: none;
+  min-width: 0;
+  height: 28px;
+  padding: 0 var(--space-sNudge);
+}
+
+/* ============================================================
+   SECTIONS
+   ============================================================ */
+
+.profile-route .app-profile-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-l);
+}
+
+/* Section heading row: heading left, action/toggle right */
+.profile-route .app-profile-section-heading-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sNudge);
+}
+
+/* app-cap-section-heading used here; profile adds no decoration */
+.profile-route .app-cap-section-heading {
+  margin: 0;
+}
+
+/* Heading-row actions size to their label (SPARC .form-control would stretch them) */
+.profile-route .app-profile-section-heading-row .nofbiz__button {
+  width: auto;
+  flex: none;
+  min-width: 0;
+}
+
+/* Empty state for sections: short secondary sentence, left-aligned */
+.profile-route .app-profile-empty-text {
+  font-size: var(--font-size-300);
+  color: var(--color-fg-secondary);
+  margin: 0;
+  padding: var(--space-sNudge) 0;
+}
+
+/* ============================================================
+   ALLOCATION ROWS (hairline list)
+   ============================================================ */
+
+.profile-route .app-profile-alloc-rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.profile-route .app-profile-alloc-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: var(--space-l);
+  padding: var(--space-sNudge) 0;
+  border-bottom: var(--stroke-thin) solid var(--color-stroke-subtle);
+}
+
+.profile-route .app-profile-alloc-row:first-child {
+  border-top: var(--stroke-thin) solid var(--color-stroke-subtle);
+}
+
+/* Restricted row: simpler layout */
+.profile-route .app-profile-alloc-row--restricted {
+  display: flex;
+  gap: var(--space-sNudge);
+  align-items: center;
+  padding: var(--space-sNudge) 0;
+  border-bottom: var(--stroke-thin) solid var(--color-stroke-subtle);
+}
+
+/* Title cell: link + status badge */
+.profile-route .app-profile-alloc-row__title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sNudge);
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+/* Period lines column */
+.profile-route .app-profile-alloc-row__periods {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  flex: none;
+}
+
+/* Individual period line: percent + dates */
+.profile-route .app-profile-alloc-period-line {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-sNudge);
+  font-size: var(--font-size-200);
+}
+
+.profile-route .app-profile-alloc-pct {
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-fg-primary);
+  min-width: 3em;
+  display: inline-block;
+  flex: none;
+}
+
+.profile-route .app-profile-alloc-dates {
+  color: var(--color-fg-secondary);
+  font-size: var(--font-size-200);
+}
+
+.profile-route .app-profile-alloc-row__restricted {
+  font-size: var(--font-size-300);
+  color: var(--color-fg-secondary);
+  flex: 1;
+}
+
+/* Prevent ghost-button full-width in .app-cap-link context */
+.profile-route .app-profile-alloc-row__title .app-cap-link.nofbiz__button,
+.profile-route .app-profile-alloc-row__title .app-cap-link .nofbiz__button {
+  width: auto;
+  flex: none;
+}
+
+/* ============================================================
+   PROJECT ROWS (hairline list)
+   ============================================================ */
+
+.profile-route .app-profile-project-rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.profile-route .app-profile-project-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: var(--space-l);
+  padding: var(--space-sNudge) 0;
+  border-bottom: var(--stroke-thin) solid var(--color-stroke-subtle);
+}
+
+.profile-route .app-profile-project-row:first-child {
+  border-top: var(--stroke-thin) solid var(--color-stroke-subtle);
+}
+
+/* Title + status badge */
+.profile-route .app-profile-project-row__title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sNudge);
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+/* Comma-separated role text */
+.profile-route .app-profile-project-roles-text {
+  font-size: var(--font-size-200);
+  color: var(--color-fg-secondary);
+  flex: none;
+}
+
+/* Dates: right-aligned, tabular, tertiary */
+.profile-route .app-profile-project-dates {
+  font-size: var(--font-size-200);
+  color: var(--color-fg-tertiary);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+  flex: none;
+}
+
+/* Prevent ghost-button full-width in .app-cap-link context */
+.profile-route .app-profile-project-row__title .app-cap-link.nofbiz__button,
+.profile-route .app-profile-project-row__title .app-cap-link .nofbiz__button {
+  width: auto;
+  flex: none;
+}
+
+/* ============================================================
+   ERROR TEXT
+   ============================================================ */
+
+.profile-route .app-error-text {
+  color: var(--color-danger-primary);
+  padding: var(--space-l);
+}
+
+/* ============================================================
+   RESPONSIVE
+   ============================================================ */
+
+@media (max-width: 720px) {
+  .profile-route .app-profile-header {
+    flex-wrap: wrap;
+  }
+
+  .profile-route .app-profile-role-wrap {
+    width: 100%;
+  }
+
+  .profile-route .app-profile-alloc-row {
+    grid-template-columns: 1fr;
+  }
+
+  .profile-route .app-profile-project-row {
+    grid-template-columns: 1fr;
+  }
+
+  .profile-route .app-profile-project-dates {
+    text-align: left;
+  }
+}

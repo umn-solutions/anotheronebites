@@ -251,7 +251,14 @@ export default defineRoute(async (config) => {
   // Capacity (3e)
   // ------------------------------------------------------------------
 
-  const capacityTab = createCapacityTab({ project, siteApi, uuid, allocations, effectiveRole })
+  const capacityTab = createCapacityTab({
+    project, siteApi, uuid, allocations,
+    userEmail: user.get('email'),
+    userDisplayName: user.get('displayName'),
+    siteAccessLevel: user.accessLevel,
+    scopeItems,
+    statusOptions: defs.get('ProjectStatuses'),
+  })
 
   // ------------------------------------------------------------------
   // Overview (1c)
@@ -277,7 +284,7 @@ export default defineRoute(async (config) => {
       { key: 'review', label: 'Project Review', view: reviewTab, disabled: !isClosed },
       { key: 'umbrella', label: 'Umbrella View', view: umbrellaTab },
       { key: 'access', label: 'Access', view: accessTab },
-      { key: 'capacity', label: 'Capacity', view: capacityTab, disabled: !canEdit }
+      { key: 'capacity', label: 'Capacity', view: capacityTab }
     ],
     {
       onTabChangeHandler: (tab) => {

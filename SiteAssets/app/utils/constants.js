@@ -74,6 +74,7 @@ export const P4P_SCOPE_TITLE = 'P4P'
 export const LIST_PROJECT_ACCESS = 'ProjectAccess'
 export const LIST_ALLOCATIONS = 'Allocations'
 export const LIST_DRAFTS = 'Drafts'
+export const LIST_USER_PROFILES = 'UserProfiles'
 
 // Query param carrying a draft item Id into create forms ("resume draft" flow).
 export const QUERY_PARAM_DRAFT = 'draftId'
@@ -128,8 +129,23 @@ export function isProjectClosed(project) {
 }
 
 /**
- * Default statuses shown in the Capacity Tracker gantt.
- * Pipeline, On Hold, and Stopped are off by default.
+ * Default statuses shown in the Capacity Tracker.
+ * Pipeline is on by default as a separate "planned" layer.
+ * On Hold and Stopped are off by default.
  * Completed stays on so past months remain correct after closure.
  */
-export const CAPACITY_DEFAULT_STATUSES = ['In Progress', 'Delayed', 'Completed']
+export const CAPACITY_DEFAULT_STATUSES = ['In Progress', 'Delayed', 'Completed', 'Pipeline']
+
+/**
+ * Statuses treated as "planned" (not yet committed) in the capacity views.
+ * Planned work is shown in a lighter, hatched layer, never merged with committed.
+ */
+export const CAPACITY_PLANNED_STATUSES = ['Pipeline']
+
+/**
+ * Allocation NumberInput constraints (percent units, stored as fractions).
+ * min: 5%, max: 100%, step: 5% increments.
+ */
+export const ALLOCATION_MIN_PERCENT = 5
+export const ALLOCATION_MAX_PERCENT = 100
+export const ALLOCATION_STEP_PERCENT = 5

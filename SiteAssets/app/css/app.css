@@ -215,6 +215,16 @@ select:focus-visible {
 	background: var(--app-danger-wash);
 }
 
+/* Row-action size override (28px, content width) */
+.app-btn-danger-outline--row.nofbiz__button,
+.app-btn-danger-outline--row .nofbiz__button {
+	height: 28px;
+	padding: 0 var(--space-mNudge);
+	width: auto;
+	min-width: 0;
+	flex: none;
+}
+
 /* --- Danger solid (confirm button inside destructive modals ONLY) --- */
 .app-btn-danger-solid.nofbiz__button,
 .app-btn-danger-solid .nofbiz__button {

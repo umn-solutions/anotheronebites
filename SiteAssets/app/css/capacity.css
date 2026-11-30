@@ -1,0 +1,1299 @@
+/*
+ * capacity.css -- Capacity Tracker visual styles.
+ *
+ * Covers: filter toolbar, KPI strip, demand chart, load matrix (bar cells),
+ * top-projects list, availability list, and profile shared bits.
+ *
+ * Data-viz palette exception (like status badges): chart and bar tokens
+ * are defined here as :root custom properties because they are derived from
+ * measured hex values and cannot be tokenized via SPARC design tokens.
+ *
+ * Palette validation results:
+ *   Chart pair  (#72be9d, #00965d)  --ordinal: ALL PASS
+ *   Danger      (#d13438)           --severity: ALL PASS
+ */
+
+:root {
+  /* ---- Demand chart series colours ---- */
+  --app-chart-committed:  #00965d;        /* committed: solid brand green */
+  --app-chart-planned:    #72be9d;        /* planned: lighter tint (hatch texture in bars) */
+  --app-chart-capacity:   var(--color-fg-tertiary); /* capacity reference line: subtle gray */
+  --app-chart-grid:       var(--color-stroke-subtle);  /* recessive grid lines */
+  --app-chart-tooltip-bg: var(--color-bg-base);
+
+  /* ---- In-cell load bar: planned fill drawn as a horizontal dash pattern ---- */
+  --app-cap-planned-dash: repeating-linear-gradient(
+    90deg,
+    var(--app-chart-planned) 0px,
+    var(--app-chart-planned) 6px,
+    transparent 6px,
+    transparent 8px
+  );
+}
+
+/* ============================================================
+   SHARED HELPER CLASSES
+   These names are referenced by both agents (capacity screens
+   and profile/project screens). Do not rename.
+   ============================================================ */
+
+/* Quiet text button -- overrides SPARC .form-control width forcing */
+.app-cap-text-btn.nofbiz__button,
+.app-cap-text-btn .nofbiz__button {
+  width: auto;
+  min-width: 0;
+  flex: none;
+  height: auto;
+  padding: 0;
+  background: none;
+  border: none;
+  box-shadow: none;
+  font-size: var(--font-size-200);
+  color: var(--color-fg-secondary);
+  text-decoration: none;
+  cursor: pointer;
+}
+.app-cap-text-btn.nofbiz__button:hover,
+.app-cap-text-btn .nofbiz__button:hover {
+  color: var(--color-fg-primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  background: none;
+}
+
+/* Ink link -- for ghost Buttons used as navigation links */
+.app-cap-link.nofbiz__button,
+.app-cap-link .nofbiz__button,
+.app-cap-link {
+  width: auto;
+  min-width: 0;
+  flex: none;
+  height: auto;
+  padding: 0;
+  background: none;
+  border: none;
+  box-shadow: none;
+  font-size: inherit;
+  font-weight: var(--font-weight-medium);
+  color: var(--color-fg-primary);
+  text-decoration: none;
+  cursor: pointer;
+}
+.app-cap-link.nofbiz__button:hover,
+.app-cap-link .nofbiz__button:hover,
+.app-cap-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  background: none;
+}
+.app-cap-link.nofbiz__button:focus-visible,
+.app-cap-link:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* "Over allocated" danger text */
+.app-cap-danger-text {
+  font-size: var(--font-size-200);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-danger-fg);
+  white-space: nowrap;
+}
+
+/* Segmented control container */
+.app-cap-granularity {
+  display: inline-flex;
+  gap: var(--space-xxs);
+  padding: var(--space-xxs);
+  background: var(--color-bg-secondary);
+  border-radius: var(--radius-md);
+}
+
+/* Buttons inside the segmented control -- override SPARC form-control width */
+.app-cap-granularity .nofbiz__button,
+.app-cap-granularity-btn.nofbiz__button,
+.app-cap-granularity-btn .nofbiz__button {
+  width: auto;
+  min-width: 0;
+  flex: none;
+  height: 26px;
+  padding: 0 var(--space-m);
+  font-size: var(--font-size-200);
+  font-weight: var(--font-weight-regular);
+  color: var(--color-fg-secondary);
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: background var(--duration-fast) var(--curve-easy-ease),
+              color var(--duration-fast) var(--curve-easy-ease);
+}
+
+.app-cap-granularity-btn--active.nofbiz__button,
+.app-cap-granularity-btn--active .nofbiz__button {
+  background: var(--color-bg-base);
+  color: var(--color-fg-primary);
+  box-shadow: var(--shadow-2);
+  font-weight: var(--font-weight-regular);
+}
+
+/* Section wrapper and heading */
+.app-cap-section {
+  margin-bottom: var(--space-xxxl);
+}
+
+.app-cap-section-heading {
+  font-size: var(--font-size-400);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-fg-primary);
+  margin: 0 0 var(--space-l) 0;
+  /* no uppercase, no underline, no border */
+}
+
+/* Neutral 28px avatar */
+.app-cap-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--color-bg-secondary);
+  color: var(--color-fg-secondary);
+  font-size: var(--font-size-200);
+  font-weight: var(--font-weight-semibold);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  user-select: none;
+}
+
+/* ============================================================
+   CAPACITY FILTER BAR
+   ============================================================ */
+
+.app-cap-filter-bar {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-l);
+  flex-wrap: wrap;
+  /* no background, no border-radius, no box-shadow, no padding box */
+  border-bottom: var(--stroke-thin) solid var(--color-stroke-subtle);
+  padding-bottom: var(--space-l);
+  margin-bottom: var(--space-xl);
+}
+
+.app-cap-filter-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xxs);
+}
+
+/* Sentence-case label: 12px secondary, no uppercase */
+.app-cap-filter-label {
+  font-size: var(--font-size-200);
+  font-weight: var(--font-weight-regular);
+  color: var(--color-fg-secondary);
+  white-space: nowrap;
+}
+
+.app-cap-filter-group .nofbiz__combobox {
+  min-width: 160px;
+}
+
+.app-cap-filter-group--status .nofbiz__combobox {
+  min-width: 240px;
+}
+
+.app-cap-filter-group--range .nofbiz__combobox {
+  min-width: 180px;
+}
+
+/* Legacy: width constraint for people filter */
+.app-cap-filter-group--people .nofbiz__combobox {
+  min-width: 160px;
+}
+
+.app-cap-custom-dates {
+  display: flex;
+  gap: var(--space-xs);
+  align-items: flex-end;
+}
+
+.app-cap-date-sep {
+  font-size: var(--font-size-300);
+  color: var(--color-fg-secondary);
+  padding-bottom: 6px;
+}
+
+/* ============================================================
+   KPI STRIP
+   ============================================================ */
+
+.app-cap-kpi-row {
+  display: flex;
+  flex-wrap: wrap;
+  /* hairline top and bottom, no gaps, no boxes */
+  border-top: var(--stroke-thin) solid var(--color-stroke-subtle);
+  border-bottom: var(--stroke-thin) solid var(--color-stroke-subtle);
+  margin-bottom: var(--space-xxl);
+}
+
+.app-cap-kpi-tile {
+  /* no border/background/shadow/radius */
+  padding: var(--space-mNudge) var(--space-xl);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xxs);
+}
+
+/* First tile has no left padding */
+.app-cap-kpi-tile:first-child {
+  padding-left: 0;
+}
+
+/* Divider between tiles via left border on all but the first */
+.app-cap-kpi-tile + .app-cap-kpi-tile {
+  border-left: var(--stroke-thin) solid var(--color-stroke-subtle);
+}
+
+/* Sentence-case label: 12px secondary */
+.app-cap-kpi-label {
+  font-size: var(--font-size-200);
+  font-weight: var(--font-weight-regular);
+  color: var(--color-fg-secondary);
+}
+
+.app-cap-kpi-value {
+  font-size: var(--font-size-600);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-fg-primary);
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.app-cap-kpi-tile--danger .app-cap-kpi-value {
+  color: var(--color-danger-fg);
+}
+
+.app-cap-kpi-tile--muted .app-cap-kpi-value {
+  color: var(--color-fg-secondary);
+}
+
+.app-cap-kpi-detail {
+  font-size: var(--font-size-200);
+  color: var(--color-fg-tertiary);
+}
+
+/* ============================================================
+   DEMAND CHART
+   ============================================================ */
+
+/* No card: position relative only for tooltip absolute positioning */
+.app-cap-chart-wrap {
+  margin-bottom: var(--space-xl);
+  position: relative;
+}
+
+.app-cap-chart-title {
+  font-size: var(--font-size-400);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-fg-primary);
+  margin: 0 0 var(--space-sNudge) 0;
+  /* no underline, no border */
+}
+
+.app-cap-chart-legend {
+  display: flex;
+  gap: var(--space-l);
+  margin-bottom: var(--space-sNudge);
+  flex-wrap: wrap;
+}
+
+.app-cap-legend-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  font-size: var(--font-size-200);
+  color: var(--color-fg-secondary);
+}
+
+.app-cap-legend-swatch {
+  width: 14px;
+  height: 10px;
+  border-radius: var(--radius-sm);
+  flex-shrink: 0;
+}
+
+.app-cap-legend-swatch--committed {
+  background: var(--app-chart-committed);
+}
+
+.app-cap-legend-swatch--planned {
+  background: var(--app-chart-planned);
+  background-image: repeating-linear-gradient(
+    135deg,
+    transparent,
+    transparent 2px,
+    var(--app-chart-committed) 2px,
+    var(--app-chart-committed) 3px
+  );
+}
+
+/* Capacity swatch is a short dashed line */
+.app-cap-legend-swatch--capacity {
+  width: 20px;
+  height: 2px;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--app-chart-capacity) 0px,
+    var(--app-chart-capacity) 4px,
+    transparent 4px,
+    transparent 7px
+  );
+  border-radius: 0;
+  margin-top: 4px;
+  flex-shrink: 0;
+}
+
+.app-cap-chart-mount {
+  width: 100%;
+  min-height: 200px;
+  position: relative;
+  /* SVG text inherits color as currentColor for axis labels */
+  color: var(--color-fg-tertiary);
+}
+
+.app-cap-chart-mount svg text {
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+/* Tooltip: small white panel */
+.app-cap-chart-tooltip {
+  position: absolute;
+  pointer-events: none;
+  background: var(--app-chart-tooltip-bg);
+  border: var(--stroke-thin) solid var(--color-stroke-subtle);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-8);
+  padding: var(--space-sNudge) var(--space-l);
+  font-size: var(--font-size-200);
+  color: var(--color-fg-primary);
+  min-width: 140px;
+  white-space: nowrap;
+  z-index: 10;
+  display: none;
+}
+
+.app-cap-chart-tooltip.is-visible {
+  display: block;
+}
+
+.app-cap-tooltip-label {
+  font-weight: var(--font-weight-semibold);
+  font-size: var(--font-size-200);
+  margin-bottom: 4px;
+}
+
+.app-cap-tooltip-row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-l);
+  font-size: var(--font-size-200);
+  color: var(--color-fg-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.app-cap-tooltip-row--over {
+  color: var(--color-danger-fg);
+  font-weight: var(--font-weight-semibold);
+}
+
+/* ============================================================
+   LOAD MATRIX
+   ============================================================ */
+
+.app-cap-matrix-wrap {
+  /* 1px border, radius-lg, no box-shadow */
+  background: var(--color-bg-base);
+  border: var(--stroke-thin) solid var(--color-stroke-subtle);
+  border-radius: var(--radius-lg);
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Sort bar: slim toolbar */
+.app-cap-matrix-sort {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sNudge);
+  padding: var(--space-sNudge) var(--space-mNudge);
+  border-bottom: var(--stroke-thin) solid var(--color-stroke-subtle);
+  flex-wrap: wrap;
+}
+
+/* Sort label: sentence case, secondary */
+.app-cap-sort-label {
+  font-size: var(--font-size-200);
+  font-weight: var(--font-weight-regular);
+  color: var(--color-fg-secondary);
+  flex-shrink: 0;
+}
+
+/* Sort buttons reuse the segmented control style via app-cap-granularity-btn classes */
+
+/* ---- CSS Grid layout for all matrix rows ----
+ *
+ * --cap-cols is set by JS (styleAfterRender on the wrapper) to the bucket count.
+ * First column = name (~240px, sticky); middle = one column per bucket (minmax 56px,1fr);
+ * last = Avg (~64px). min-width on each row ensures the wrapper scrolls when buckets overflow.
+ */
+
+.app-cap-matrix-header,
+.app-cap-matrix-tr {
+  display: grid;
+  grid-template-columns: 240px repeat(var(--cap-cols, 4), minmax(56px, 1fr)) 64px;
+  min-width: calc(240px + var(--cap-cols, 4) * 56px + 64px);
+  align-items: stretch;
+  border-bottom: var(--stroke-thin) solid var(--color-stroke-subtle);
+}
+
+.app-cap-matrix-body {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Header row */
+.app-cap-matrix-header {
+  background: var(--color-bg-subtle);
+  border-bottom: var(--stroke-thin) solid var(--color-stroke-subtle);
+}
+
+/* Sticky first column */
+.app-cap-matrix-header > *:first-child,
+.app-cap-matrix-tr > *:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+}
+
+.app-cap-matrix-header > *:first-child {
+  background: var(--color-bg-subtle);
+  z-index: 3;
+}
+
+.app-cap-matrix-tr > *:first-child {
+  background: var(--color-bg-base);
+}
+
+.app-cap-sub-row > *:first-child {
+  background: var(--color-bg-subtle);
+}
+
+/* Total row reads as a footer: the whole row is tinted, not only the sticky label cell */
+.app-cap-total-row > * {
+  background: var(--color-bg-subtle);
+}
+
+/* Header cells: 12px secondary medium, sentence case */
+.app-cap-th {
+  background: var(--color-bg-subtle);
+  font-size: var(--font-size-200);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-fg-secondary);
+  padding: var(--space-xs) var(--space-sNudge);
+  text-align: center;
+  white-space: nowrap;
+  display: flex;
+  /* Top-aligned so every label shares one baseline; the occasional year hangs below */
+  align-items: flex-start;
+  justify-content: center;
+}
+
+/* Bucket headers: date range on line 1, year below only where it changes */
+.app-cap-th--bucket {
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0;
+  padding-left: var(--space-xs);
+  padding-right: var(--space-xs);
+}
+
+.app-cap-th-date {
+  color: var(--color-fg-secondary);
+  font-weight: var(--font-weight-medium);
+}
+
+.app-cap-th-year {
+  font-size: var(--font-size-100);
+  font-weight: var(--font-weight-regular);
+  color: var(--color-fg-tertiary);
+}
+
+.app-cap-th-name {
+  text-align: left;
+  justify-content: flex-start;
+}
+
+.app-cap-th-avg {
+  justify-content: flex-end;
+  padding-right: var(--space-sNudge);
+}
+
+/* Person name cell */
+.app-cap-name-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: var(--space-xxs);
+  padding: var(--space-xs) var(--space-sNudge);
+}
+
+.app-cap-name-title,
+.app-cap-name-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+
+.app-cap-name-meta {
+  flex-wrap: wrap;
+  gap: var(--space-sNudge);
+}
+
+/* Name text */
+.app-cap-person-name {
+  font-size: var(--font-size-300);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-fg-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Clickable name: ink link style (no green) */
+.app-cap-person-name--link.nofbiz__button,
+.app-cap-person-name--link .nofbiz__button {
+  width: auto;
+  min-width: 0;
+  flex: 0 1 auto;
+  height: auto;
+  padding: 0;
+  background: none;
+  border: none;
+  box-shadow: none;
+  justify-content: flex-start;
+  text-align: left;
+  font-size: var(--font-size-300);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-fg-primary);
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.app-cap-person-name--link.nofbiz__button:hover,
+.app-cap-person-name--link .nofbiz__button:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  color: var(--color-fg-primary);
+  background: none;
+}
+
+/* Tags: plain secondary text, no pills */
+.app-cap-name-tags {
+  display: flex;
+  gap: var(--space-xs);
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.app-cap-tag {
+  font-size: var(--font-size-200);
+  font-weight: var(--font-weight-regular);
+  color: var(--color-fg-secondary);
+  white-space: nowrap;
+}
+
+.app-cap-tag--danger {
+  color: var(--color-danger-fg);
+  font-weight: var(--font-weight-medium);
+}
+
+/* Informational tags (e.g. "Outside P4P") stay plain secondary text: only danger gets colour */
+.app-cap-tag--info {
+  color: var(--color-fg-secondary);
+}
+
+/* Row actions: quiet text buttons */
+.app-cap-row-actions {
+  display: flex;
+  gap: var(--space-xs);
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+/* In the matrix the same action repeats on every row: reveal it on row hover or
+   keyboard focus instead (opacity keeps the layout stable and the button focusable). */
+.app-cap-matrix-tr .app-cap-row-actions {
+  opacity: 0;
+  transition: opacity var(--app-transition-fast);
+}
+
+.app-cap-matrix-tr:hover .app-cap-row-actions,
+.app-cap-matrix-tr:focus-within .app-cap-row-actions {
+  opacity: 1;
+}
+
+.app-cap-row-actions .nofbiz__button {
+  width: auto;
+  min-width: 0;
+  flex: none;
+  height: auto;
+  padding: 0;
+  background: none;
+  border: none;
+  box-shadow: none;
+  font-size: var(--font-size-200);
+  color: var(--color-fg-secondary);
+  text-decoration: none;
+}
+
+.app-cap-row-actions .nofbiz__button:hover {
+  color: var(--color-fg-primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  background: none;
+}
+
+/* ---- In-cell load bar ----
+ *
+ * Structure per bucket cell:
+ *   .app-cap-heat-cell
+ *     span.app-cap-cell-value   (number; empty when 0)
+ *     div.app-cap-cell-track    (4px track, full width minus xs inset on each side)
+ *       div.app-cap-cell-fill.--committed  (width set by styleAfterRender)
+ *       div.app-cap-cell-fill.--planned    (width set by styleAfterRender, optional)
+ *
+ * Over-allocated cell: single .app-cap-cell-fill.--over (width 100%), value in danger.
+ */
+
+.app-cap-heat-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-xs) var(--space-xs);
+  gap: 2px;
+  min-width: 56px;
+  /* hover hint */
+  transition: background var(--duration-fast) var(--curve-easy-ease);
+}
+
+.app-cap-heat-cell:hover {
+  background: var(--color-bg-subtle);
+}
+
+.app-cap-cell-value {
+  font-size: var(--font-size-200);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-fg-primary);
+  line-height: 1;
+  text-align: center;
+}
+
+.app-cap-cell-value--over {
+  color: var(--color-danger-fg);
+  font-weight: var(--font-weight-semibold);
+}
+
+/* 4px track, inset from each side */
+.app-cap-cell-track {
+  height: 4px;
+  background: var(--color-bg-tertiary);
+  border-radius: var(--radius-sm);
+  /* align-self stretch fills the width; margins create the inset */
+  align-self: stretch;
+  margin-left: var(--space-xs);
+  margin-right: var(--space-xs);
+  overflow: hidden;
+  display: flex;
+  flex-shrink: 0;
+}
+
+.app-cap-cell-fill {
+  height: 100%;
+  flex-shrink: 0;
+}
+
+.app-cap-cell-fill--committed {
+  background: var(--app-chart-committed);
+}
+
+.app-cap-cell-fill--planned {
+  background: var(--app-cap-planned-dash);
+}
+
+/* Over-allocated: danger fill covers full track */
+.app-cap-cell-fill--over {
+  background: var(--color-danger-fg);
+  width: 100%;
+}
+
+/* Avg cell: 12px secondary tabular, right-aligned */
+.app-cap-avg-cell {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: var(--space-xs) var(--space-sNudge);
+  font-size: var(--font-size-200);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-fg-secondary);
+}
+
+/* Total row */
+.app-cap-total-row {
+  border-top: var(--stroke-thin) solid var(--color-stroke-default);
+}
+
+.app-cap-total-row .app-cap-name-cell {
+  cursor: default;
+}
+
+.app-cap-total-row .app-cap-person-name {
+  font-weight: var(--font-weight-semibold);
+}
+
+.app-cap-total-row .app-cap-heat-cell {
+  font-size: var(--font-size-200);
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-fg-primary);
+  /* Total row: values only, no bars */
+}
+
+.app-cap-total-row .app-cap-avg-cell {
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-fg-primary);
+}
+
+/* Sub-rows: subtle background, indented */
+.app-cap-sub-row {
+  /* hover gets lighter bg via general hover below */
+}
+
+/* Row hover tints the whole row, including the sticky name cell and the Avg cell */
+.app-cap-matrix-tr:hover > *,
+.app-cap-matrix-tr:hover > *:first-child {
+  background: var(--color-bg-subtle);
+}
+
+.app-cap-sub-name-cell {
+  padding: var(--space-xs) var(--space-sNudge) var(--space-xs) var(--space-xl);
+  display: flex;
+  align-items: center;
+  gap: var(--space-sNudge);
+  flex-wrap: wrap;
+}
+
+/* Sub-row title: clickable via Button + app-cap-link */
+.app-cap-sub-title {
+  font-size: var(--font-size-200);
+  color: var(--color-fg-primary);
+  font-weight: var(--font-weight-regular);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Planned mark: plain tertiary text, no italic */
+.app-cap-sub-planned-mark {
+  font-size: var(--font-size-200);
+  color: var(--color-fg-tertiary);
+  flex-shrink: 0;
+}
+
+/* ============================================================
+   TOP PROJECTS / AVAILABILITY LISTS
+   ============================================================ */
+
+/* Two-column layout: large gap, stack below 900px */
+.app-cap-lists-row {
+  display: flex;
+  gap: var(--space-xxxl);
+  flex-wrap: wrap;
+  margin-bottom: var(--space-xxxl);
+}
+
+@media (max-width: 900px) {
+  .app-cap-lists-row {
+    flex-direction: column;
+  }
+}
+
+/* Panel: no card (no border/shadow/background/radius) */
+.app-cap-list-panel {
+  flex: 1;
+  min-width: 260px;
+}
+
+.app-cap-list-title {
+  font-size: var(--font-size-400);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-fg-primary);
+  margin: 0 0 var(--space-l) 0;
+}
+
+.app-cap-bar-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.app-cap-bar-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xxs);
+  padding: var(--space-sNudge) 0;
+  /* hairline row separator */
+  border-bottom: var(--stroke-thin) solid var(--color-stroke-subtle);
+}
+
+.app-cap-bar-item:last-child {
+  border-bottom: none;
+}
+
+.app-cap-bar-label-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-xs);
+}
+
+.app-cap-bar-name {
+  font-size: var(--font-size-300);
+  color: var(--color-fg-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  flex: 1;
+}
+
+/* Ink link -- no green, no always-underline */
+.app-cap-bar-name--link {
+  cursor: pointer;
+  font-weight: var(--font-weight-medium);
+  color: var(--color-fg-primary);
+  text-decoration: none;
+}
+
+.app-cap-bar-name--link:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.app-cap-bar-value {
+  font-size: var(--font-size-200);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-fg-secondary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.app-cap-bar-track {
+  height: 4px;
+  background: var(--color-bg-tertiary);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  display: flex;
+  position: relative;
+}
+
+.app-cap-bar-fill {
+  height: 100%;
+  background: var(--app-chart-committed);
+  border-radius: var(--radius-sm);
+  min-width: 2px;
+  flex-shrink: 0;
+}
+
+.app-cap-bar-fill--planned {
+  background: var(--app-cap-planned-dash);
+  border-radius: var(--radius-sm);
+  flex-shrink: 0;
+}
+
+.app-cap-bar-fill--free {
+  background: var(--app-chart-committed);
+}
+
+/* ============================================================
+   EMPTY STATE (capacity-specific)
+   ============================================================ */
+
+.app-cap-empty {
+  padding: var(--space-l) 0;
+}
+
+.app-cap-empty-text {
+  font-size: var(--font-size-300);
+  color: var(--color-fg-secondary);
+  margin: 0;
+}
+
+/* ============================================================
+   ADMIN PEOPLE TAB
+   People list rows and project picker -- no cards, hairline rows
+   ============================================================ */
+
+.app-admin-people {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xxxl);
+}
+
+.app-admin-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-l);
+}
+
+.app-admin-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sNudge);
+}
+
+.app-admin-section-actions {
+  display: flex;
+  gap: var(--space-sNudge);
+}
+
+/* Hairline list: no card-gap, dividers between rows */
+.app-people-list {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Hairline row: no border/background/shadow/radius */
+.app-people-row {
+  display: grid;
+  grid-template-columns: 2fr 1.5fr 1.5fr auto auto;
+  align-items: start;
+  gap: var(--space-sNudge);
+  padding: var(--space-l) 0;
+  border-bottom: var(--stroke-thin) solid var(--color-stroke-subtle);
+}
+
+.app-people-row:last-child {
+  border-bottom: none;
+}
+
+.app-people-row--non-p4p {
+  grid-template-columns: 2fr 1.5fr 1fr auto;
+  opacity: 0.75;
+}
+
+.app-people-row-identity {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-sNudge);
+  min-width: 0;
+}
+
+.app-people-row-meta {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.app-people-row-role {
+  min-width: 0;
+}
+
+.app-people-row-load {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-xxs);
+  text-align: right;
+}
+
+.app-people-row-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  align-items: flex-end;
+}
+
+/* Neutral 28px avatar (overrides any old green circle) */
+.app-people-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--color-bg-secondary);
+  color: var(--color-fg-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.app-people-avatar span {
+  font-size: var(--font-size-200);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-fg-secondary);
+}
+
+.app-people-avatar--muted {
+  background: var(--color-bg-secondary);
+  opacity: 0.6;
+}
+
+/* Ink link for person name -- no green */
+.app-people-name-link {
+  font-size: var(--font-size-300);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-fg-primary);
+  padding: 0;
+  background: none;
+  border: none;
+  cursor: pointer;
+  text-align: left;
+  text-decoration: none;
+  /* Override SPARC form-control */
+  width: auto;
+  min-width: 0;
+  flex: none;
+}
+
+.app-people-name-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.app-people-name {
+  font-size: var(--font-size-300);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-fg-secondary);
+}
+
+.app-people-email {
+  font-size: var(--font-size-200);
+  color: var(--color-fg-tertiary);
+}
+
+.app-people-status {
+  font-size: var(--font-size-200);
+  font-weight: var(--font-weight-regular);
+}
+
+.app-people-status--ok {
+  color: var(--color-success-primary);
+}
+
+.app-people-status--missing {
+  color: var(--color-warning-primary);
+}
+
+/* Scopes: plain secondary text, no pills */
+.app-people-scope-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+
+.app-people-scope-pill {
+  font-size: var(--font-size-200);
+  font-weight: var(--font-weight-regular);
+  color: var(--color-fg-secondary);
+}
+
+.app-people-load {
+  font-size: var(--font-size-400);
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-fg-primary);
+}
+
+.app-people-load--over {
+  color: var(--color-danger-fg);
+}
+
+/* "Over allocated" text alongside load number */
+.app-people-load-over-text {
+  font-size: var(--font-size-200);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-danger-fg);
+}
+
+/* Load label: sentence case, secondary */
+.app-people-load-label {
+  font-size: var(--font-size-200);
+  color: var(--color-fg-secondary);
+}
+
+.app-people-role-text {
+  font-size: var(--font-size-300);
+  color: var(--color-fg-secondary);
+}
+
+.app-people-setup-hint {
+  font-size: var(--font-size-300);
+  color: var(--color-warning-primary);
+  margin: 0;
+}
+
+/* Compact action buttons */
+.app-people-add-alloc-btn.nofbiz__button,
+.app-people-add-alloc-btn .nofbiz__button,
+.app-people-open-btn.nofbiz__button,
+.app-people-open-btn .nofbiz__button {
+  width: auto;
+  min-width: 0;
+  flex: none;
+  font-size: var(--font-size-200);
+}
+
+/* Role editor within people table rows */
+.app-people-row .app-profile-role-row {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-xs);
+}
+
+.app-people-row .app-profile-role-label {
+  font-size: var(--font-size-200);
+}
+
+.app-people-row .app-profile-role-edit-row {
+  flex-wrap: wrap;
+}
+
+/* Project picker dialog: hairline rows, sentence-case group labels, compact buttons */
+.app-picker__content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sNudge);
+  min-width: 400px;
+}
+
+.app-picker__header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sNudge);
+}
+
+.app-picker__subtitle {
+  font-size: var(--font-size-300);
+  color: var(--color-fg-secondary);
+  margin: 0;
+}
+
+.app-picker__list {
+  display: flex;
+  flex-direction: column;
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+/* Group labels: sentence case */
+.app-picker__group-label {
+  font-size: var(--font-size-200);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-fg-secondary);
+  padding: var(--space-sNudge) 0 var(--space-xs);
+  margin: 0;
+}
+
+.app-picker__project-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sNudge);
+  padding: var(--space-xs) 0;
+  border-bottom: var(--stroke-thin) solid var(--color-stroke-subtle);
+  transition: background var(--duration-fast) var(--curve-easy-ease);
+}
+
+.app-picker__project-row:last-child {
+  border-bottom: none;
+}
+
+.app-picker__project-row:hover {
+  background: var(--color-bg-subtle);
+}
+
+.app-picker__project-btn {
+  font-size: var(--font-size-300);
+  flex: 1;
+  text-align: left;
+  padding: 0;
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: var(--color-fg-primary);
+  /* Compact: width auto */
+  width: auto;
+  min-width: 0;
+}
+
+.app-picker__footer {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: var(--space-sNudge);
+  border-top: var(--stroke-thin) solid var(--color-stroke-subtle);
+}
+
+/* ========================================================================
+   People tab: filter bar and Edit Scopes additions
+   ======================================================================== */
+
+/* Filter bar: text input + scope combo + count */
+.app-people-filter-bar {
+  display: flex;
+  gap: var(--space-sNudge);
+  align-items: center;
+  margin-bottom: var(--space-l);
+  flex-wrap: wrap;
+}
+
+.app-people-filter-bar .nofbiz__textinput {
+  flex: 1;
+  min-width: 160px;
+}
+
+.app-people-filter-bar .nofbiz__combobox {
+  flex: 1;
+  min-width: 140px;
+}
+
+.app-people-filter-count {
+  font-size: var(--font-size-300);
+  color: var(--app-text-muted);
+  white-space: nowrap;
+  align-self: center;
+}
+
+/* Sections wrapper */
+.app-admin-people-sections {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-l);
+}
+
+/* Compact "Edit scopes" button on each P4P row */
+.app-people-edit-scopes-btn {
+  font-size: var(--font-size-200);
+}
+
+/* CheckBox list inside the Edit Scopes dialog */
+.app-scopes-checklist {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sNudge);
+  margin-bottom: var(--space-l);
+}

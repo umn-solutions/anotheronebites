@@ -28,6 +28,7 @@ import {
 	PROJECT_STATUS_COMPLETED,
 	QUERY_PARAM_PROPOSAL,
 	QUERY_PARAM_DRAFT,
+	ALLOCATION_MAX_PERCENT,
 } from "../../../utils/constants.js";
 
 import { getAppSiteApi } from "../../../utils/app-state.js";
@@ -61,6 +62,7 @@ import { loadScopes, getScopeOptions, getP4PMemberOptions, isP4PMember, getDefau
 import { serializeProjectDraft, saveDraft, loadDraftById, attemptDraftDeletion as _attemptDraftDeletion } from '../../../utils/drafts.js';
 import { consumeQueryParam } from '../../../utils/query-params.js';
 import { getFieldHint } from '../../../utils/field-descriptions.js';
+import { buildAllocationPayload } from '../../../utils/allocations.js';
 
 export default defineRoute(async (config) => {
 	config.setRouteTitle("Create Project");
@@ -330,8 +332,12 @@ export default defineRoute(async (config) => {
 		spocContainer.children = role === 'Contributing' ? buildSpocChildren() : [];
 	});
 
-	// Allocation field — own allocation (P4P members in step 4)
-	const allocationField = new FormField({ value: 0 });
+	// Allocation field — own allocation (P4P members in step 4), percent units (0-100).
+	// Draft backward-compat: drafts saved before this change stored 0-1 FTE fractions;
+	// treat a stored value > 0 and <= 1 as a legacy fraction and convert to percent.
+	const _draftAlloc = dpf.allocation ?? 0
+	const _initAlloc = (_draftAlloc > 0 && _draftAlloc <= 1) ? _draftAlloc * 100 : _draftAlloc
+	const allocationField = new FormField({ value: _initAlloc });
 
 	// A3: Map email -> FormField for PM Member allocation values (persists across back/forth)
 	const memberAllocFields = new Map();
@@ -800,25 +806,6 @@ export default defineRoute(async (config) => {
 	const step4BodyContainer = new Container([], { class: "app-wizard-step-body" });
 
 	/**
-	 * DRY helper: build a row payload for one Allocations list item.
-	 * @param {string} uuid - Project UUID
-	 * @param {string} email - Allocatee email
-	 * @param {string} displayName - Allocatee display name
-	 * @param {number} percent - Allocation (0-1)
-	 */
-	function buildAllocationRow(uuid, email, displayName, percent) {
-		return {
-			Title: uuid + '_' + email,
-			ProjectUUID: uuid,
-			UserEmail: email,
-			UserDisplayName: displayName,
-			AllocationPercent: percent,
-			UpdatedBy: JSON.stringify({ email: user.get('email'), displayName: user.get('displayName') }),
-			UpdatedByEmail: user.get('email'),
-		};
-	}
-
-	/**
 	 * Rebuild step 4 content based on current role and PM selection.
 	 * Called each time the user enters step 4 so changes in steps 2-3 are reflected.
 	 * A3: if Leading && PM == current user, show inputs per PM Member (excl. current user).
@@ -860,10 +847,10 @@ export default defineRoute(async (config) => {
 		if (showOwnInput) {
 			allocChildren.push(
 				createLabeledField(
-					'Your allocation',
-					new NumberInput(allocationField, { step: 0.05, min: 0, max: 1 }),
+					'Your allocation (%)',
+					new NumberInput(allocationField, { step: 5, min: 0, max: 100 }),
 				),
-				new Text('Staffing allocation for this project (0 to 1)', {
+				new Text('Share of your time on this project, 0 to 100%', {
 					type: 'p', class: 'app-field-hint',
 				}),
 			);
@@ -879,7 +866,7 @@ export default defineRoute(async (config) => {
 					const field = memberAllocFields.get(m.email);
 					return createLabeledField(
 						m.displayName || m.email,
-						new NumberInput(field, { step: 0.05, min: 0, max: 1 }),
+						new NumberInput(field, { step: 5, min: 0, max: 100 }),
 					);
 				});
 
@@ -1187,6 +1174,15 @@ export default defineRoute(async (config) => {
 		if (!validateStep2Fields()) return;
 		if (!validateStep3Fields()) return;
 
+		// CAP-7: one allocation can be at most 100%. NumberInput max is only an HTML
+		// hint (typed values are not clamped), so check before anything is written.
+		const allocValues = [allocationField.value, ...[...memberAllocFields.values()].map(f => f.value)];
+		if (allocValues.some(v => Number(v) > ALLOCATION_MAX_PERCENT || Number(v) < 0)) {
+			console.warn('[projects/new] allocation out of range, submit blocked', allocValues);
+			Toast.error(`Allocations must be between 0 and ${ALLOCATION_MAX_PERCENT}%.`);
+			return;
+		}
+
 		// Defence-in-depth: only ADMIN can create Confidential projects.
 		// The ComboBox already hides 'Confidential' for non-admins; this guard
 		// catches any path that bypasses the UI (e.g. programmatic field writes).
@@ -1275,8 +1271,16 @@ export default defineRoute(async (config) => {
 			}
 
 			// Run allocation creates and proposal deletion in parallel
+			const actor = { email: user.get('email'), displayName: user.get('displayName') }
 			const allocationPromises = allocationTasks.map(task =>
-				siteApi.list(LIST_ALLOCATIONS).createItem(buildAllocationRow(uuid, task.email, task.displayName, task.percent))
+				siteApi.list(LIST_ALLOCATIONS).createItem(
+					buildAllocationPayload({
+						projectUUID: uuid,
+						person: { email: task.email, displayName: task.displayName },
+						period: { percent: task.percent },
+						actor,
+					})
+				)
 			);
 
 			if (allocationPromises.length > 0 || prefillProposal) {

@@ -122,268 +122,29 @@
 	flex: 1;
 }
 
-/* ---------- Capacity Tracker Gantt ---------- */
-
-/* Toolbar: month nav + status filter */
-.app-gantt-toolbar {
-	display: flex;
-	align-items: center;
-	gap: var(--space-sNudge);
-	margin-bottom: var(--space-l);
-	flex-wrap: wrap;
-}
-
-.app-gantt-month-label {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	min-width: 148px;
-}
-
-.app-gantt-month-text {
-	font-size: var(--font-size-400);
-	font-weight: var(--font-weight-semibold);
-	color: var(--color-fg-primary);
-	text-align: center;
-}
-
-.app-gantt-filter-group {
-	display: flex;
-	align-items: center;
-	gap: var(--space-sNudge);
-	margin-left: var(--space-l);
-}
-
-.app-gantt-filter-label {
-	white-space: nowrap;
-}
-
-.app-gantt-filter-group .nofbiz__combobox {
-	min-width: 200px;
-}
-
-/* Horizontal scroll wrapper for narrow viewports */
-.app-gantt-scroll {
-	overflow-x: auto;
-}
-
-/* Gantt grid: flex column, rows stacked */
-.app-gantt-grid {
-	display: flex;
-	flex-direction: column;
-	min-width: 640px;
-	border: var(--stroke-thin) solid var(--app-border);
-	border-radius: var(--app-card-radius);
-	overflow: hidden;
-	box-shadow: var(--app-card-shadow);
-}
-
-/* Shared row grid: 6 columns (PM | Total | W1 | W2 | W3 | W4) */
-.app-gantt-data-row {
-	display: grid;
-	grid-template-columns: minmax(180px, 2.5fr) 110px repeat(4, minmax(80px, 1fr));
-}
-
-/* Header row */
-.app-gantt-header-row {
-	background: var(--app-surface-raised);
-	border-bottom: var(--stroke-thick) solid var(--app-border);
-}
-
-.app-gantt-header-cell {
-	font-size: var(--font-size-100);
-	font-weight: var(--font-weight-semibold);
-	text-transform: uppercase;
-	letter-spacing: 0.08em;
-	color: var(--app-text-muted);
-}
-
-.app-gantt-week-label {
-	font-size: var(--font-size-300);
-	font-weight: var(--font-weight-semibold);
-	color: var(--color-fg-primary);
-}
-
-.app-gantt-week-range {
-	font-size: var(--font-size-100);
-	color: var(--app-text-muted);
-	margin-top: 1px;
-}
-
-/* All row cells share base padding and border */
-.app-gantt-row-cell {
-	padding: 0.5rem 0.75rem;
-	border-right: var(--stroke-thin) solid var(--app-border);
-	display: flex;
-	flex-direction: column;
-	justify-content: center;
-	min-height: 44px;
-}
-
-.app-gantt-row-cell:last-child {
-	border-right: none;
-}
-
-/* Member group (summary row + its project rows) */
-.app-gantt-member-group {
-	border-bottom: var(--stroke-thin) solid var(--app-border);
-}
-
-.app-gantt-member-group:last-of-type {
-	border-bottom: none;
-}
-
-/* Member summary row */
-.app-gantt-member-row {
-	background: var(--app-surface-base);
-}
-
-.app-gantt-member-row--zero .app-gantt-member-name {
-	color: var(--app-text-muted);
-}
-
-.app-gantt-member-name {
-	font-size: var(--font-size-300);
-	font-weight: var(--font-weight-semibold);
-	color: var(--color-fg-primary);
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.app-gantt-total-projects {
-	font-size: var(--font-size-300);
-	font-weight: var(--font-weight-semibold);
-	color: var(--color-fg-primary);
-}
-
-.app-gantt-total-projects--zero {
-	color: var(--app-text-muted);
-	font-weight: var(--font-weight-regular);
-}
-
-/* Week cells in member summary rows */
-.app-gantt-week-fte {
-	font-size: var(--font-size-300);
-	font-weight: var(--font-weight-semibold);
-	color: var(--color-fg-primary);
-}
-
-.app-gantt-week-count {
-	font-size: var(--font-size-100);
-	color: var(--app-text-muted);
-	margin-top: 1px;
-}
-
-/* Over-allocated week cell */
-.app-gantt-week-over .app-gantt-week-fte {
-	color: var(--color-danger-primary);
-}
-
-.app-gantt-over-label {
-	font-size: var(--font-size-100);
-	font-weight: var(--font-weight-semibold);
-	color: var(--color-danger-primary);
-	text-transform: uppercase;
-	letter-spacing: 0.04em;
-	margin-top: 2px;
-}
-
-/* Project gantt rows */
-.app-gantt-project-row {
-	background: var(--app-surface-sunken);
-	border-top: var(--stroke-thin) solid var(--app-border);
-}
-
-.app-gantt-project-title-cell {
-	padding-left: 1.5rem;
-	flex-direction: row;
-	align-items: center;
-	gap: 0.4rem;
-	flex-wrap: wrap;
-}
-
-.app-gantt-project-title {
-	font-size: var(--font-size-200);
-	color: var(--color-fg-primary);
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	min-width: 0;
-}
-
-.app-gantt-project-fte {
-	font-size: var(--font-size-200);
-	color: var(--app-text-muted);
-}
-
-/* Bar cells (active week cells in project rows) */
-.app-gantt-bar-cell {
-	background: var(--app-primary-light);
-	align-items: center;
-	justify-content: center;
-	min-height: 36px;
-}
-
-.app-gantt-bar-fte {
-	font-size: var(--font-size-100);
-	font-weight: var(--font-weight-semibold);
-	color: var(--app-primary-active);
-	white-space: nowrap;
-}
-
-/* Bar start: left rounded corners */
-.app-gantt-bar-cell--start {
-	border-top-left-radius: var(--radius-md);
-	border-bottom-left-radius: var(--radius-md);
-}
-
-/* Bar end: right rounded corners */
-.app-gantt-bar-cell--end {
-	border-top-right-radius: var(--radius-md);
-	border-bottom-right-radius: var(--radius-md);
-}
-
-/* Single-cell bar: all corners rounded */
-.app-gantt-bar-cell--single {
-	border-radius: var(--radius-md);
-}
-
-/* Totals row */
-.app-gantt-totals-row {
-	background: var(--app-surface-raised);
-	border-top: var(--stroke-thick) solid var(--app-border);
-}
-
-.app-gantt-totals-label {
-	font-size: var(--font-size-300);
-	font-weight: var(--font-weight-semibold);
-	color: var(--color-fg-primary);
-}
-
-/* Empty messages inside gantt area */
-.app-gantt-empty-message {
-	padding: var(--space-xxl) var(--space-l);
-}
-
-.app-gantt-no-statuses-msg {
-	color: var(--app-text-muted);
-	font-size: var(--font-size-300);
-	text-align: center;
-	margin: 0;
-}
+/* Capacity tab styles are in css/capacity.css (loaded globally) */
 
 /* ---------- Scopes Tab ---------- */
 
-.app-scope-create-row {
+/* Page-level header: title+desc left, New scope button right */
+.app-scope-tab-header {
   display: flex;
-  gap: var(--space-sNudge);
+  justify-content: space-between;
   align-items: flex-start;
   margin-bottom: var(--space-l);
+  gap: var(--space-l);
 }
 
-.app-scope-create-row .nofbiz__textinput {
+.app-scope-tab-header-left {
   flex: 1;
+  min-width: 0;
+}
+
+.app-scope-tab-desc {
+  font-size: var(--font-size-300);
+  color: var(--app-text-muted);
+  margin-top: var(--space-xs);
+  margin-bottom: 0;
 }
 
 .app-scopes-list {
@@ -400,13 +161,20 @@
   padding: var(--space-l);
 }
 
-.app-scope-header {
+/* Card header: name+count on left, action (disable/p4p note) on right */
+.app-scope-card-header {
   display: flex;
-  align-items: center;
   justify-content: space-between;
+  align-items: flex-start;
   margin-bottom: var(--space-l);
-  min-width: 0;
   gap: var(--space-sNudge);
+}
+
+.app-scope-card-header-left {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  min-width: 0;
 }
 
 .app-scope-name {
@@ -417,8 +185,116 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  min-width: 0;
+}
+
+.app-scope-member-count {
+  font-size: var(--font-size-200);
+  color: var(--app-text-muted);
+}
+
+.app-scope-p4p-note {
+  font-size: var(--font-size-200);
+  color: var(--app-text-muted);
+  font-style: italic;
+  flex-shrink: 0;
+  max-width: 20rem;
+  text-align: right;
+}
+
+/* Toolbar: filter input + add combo */
+.app-scope-card-toolbar {
+  display: flex;
+  gap: var(--space-sNudge);
+  align-items: flex-start;
+  margin-bottom: var(--space-l);
+}
+
+.app-scope-card-toolbar .nofbiz__textinput {
   flex: 1;
+}
+
+.app-scope-card-toolbar .nofbiz__combobox {
+  flex: 1;
+}
+
+/* Scrollable member list */
+.app-scope-member-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  max-height: 20rem;
+  overflow-y: auto;
+}
+
+/* Each member row: identity block + remove button */
+.app-scope-member-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-sNudge);
+  padding: var(--space-sNudge) var(--space-l);
+  border-radius: var(--radius-md);
+  background: var(--app-surface-raised);
+}
+
+.app-scope-member-row .app-people-row-identity {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Compact empty state inside a card */
+.app-empty-state--compact {
+  padding: var(--space-l) 0;
+}
+
+/* Disabled scopes section */
+.app-scope-disabled-section {
+  margin-top: var(--space-l);
+  padding-top: var(--space-l);
+  border-top: var(--stroke-thin) solid var(--app-border);
+}
+
+.app-scope-disabled-heading {
+  font-size: var(--font-size-200);
+  font-weight: var(--font-weight-semibold);
+  color: var(--app-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: var(--space-sNudge);
+}
+
+.app-scope-disabled-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: var(--space-sNudge) var(--space-l);
+  border-radius: var(--radius-md);
+  background: var(--app-surface-raised);
+  margin-bottom: var(--space-xs);
+}
+
+.app-scope-disabled-name-group {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sNudge);
+}
+
+.app-scope-disabled-name {
+  font-size: var(--font-size-300);
+  color: var(--app-text-muted);
+}
+
+.app-scope-disabled-count {
+  font-size: var(--font-size-200);
+  color: var(--app-text-muted);
+}
+
+/* Shared confirm dialog body heading */
+.app-modal-subheading {
+  font-size: var(--font-size-400);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-fg-primary);
+  margin-bottom: var(--space-sNudge);
 }
 
 /* ---------- Responsive ---------- */
@@ -428,4 +304,155 @@
 		height: auto;
 		overflow: auto;
 	}
+}
+
+/* ========================================================================
+   Import Tab
+   ======================================================================== */
+
+.app-import-intro {
+  color: var(--app-text-muted);
+  margin-bottom: var(--space-l);
+}
+
+.app-import-section {
+  background: var(--app-surface-base);
+  border: var(--stroke-thin) solid var(--app-border);
+  border-left: var(--stroke-thickest) solid var(--app-primary);
+  border-radius: var(--app-card-radius);
+  padding: 1.25rem 1.5rem;
+  margin-bottom: var(--app-section-gap);
+  box-shadow: var(--app-card-shadow);
+}
+
+.app-import-section-title {
+  font-size: var(--font-size-500);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-fg-primary);
+  margin: 0 0 var(--space-sNudge) 0;
+}
+
+.app-import-hint {
+  font-size: var(--font-size-300);
+  color: var(--app-text-muted);
+  margin: 0 0 var(--space-l) 0;
+}
+
+.app-import-btn {
+  margin-top: var(--space-sNudge);
+}
+
+.app-import-preview-area {
+  margin-top: var(--space-l);
+}
+
+.app-import-action-row {
+  display: flex;
+  gap: var(--space-sNudge);
+  margin-top: var(--space-l);
+  flex-wrap: wrap;
+}
+
+.app-import-summary {
+  font-size: var(--font-size-300);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-fg-primary);
+  margin: 0 0 var(--space-sNudge) 0;
+}
+
+.app-import-table-wrap {
+  overflow-x: auto;
+  max-height: 26rem;
+  overflow-y: auto;
+  border: var(--stroke-thin) solid var(--app-border);
+  border-radius: var(--radius-md);
+}
+
+.app-import-table {
+  display: flex;
+  flex-direction: column;
+  min-width: 48rem;
+  font-size: var(--font-size-200);
+}
+
+/* Each row is a grid: Sheet, Row, Name, Status, Details */
+.app-import-tr {
+  display: grid;
+  grid-template-columns: 6rem 4rem minmax(10rem, 14rem) 7rem minmax(12rem, 1fr);
+}
+
+.app-import-tr--head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.app-import-th {
+  background: var(--app-surface-raised);
+  color: var(--app-text-muted);
+  font-weight: var(--font-weight-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  padding: var(--space-xs) var(--space-sNudge);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.app-import-td--wide {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-import-td--issue {
+  color: var(--color-fg-secondary);
+}
+
+.app-import-td {
+  padding: var(--space-xs) var(--space-sNudge);
+  border-bottom: var(--stroke-thin) solid var(--app-border);
+  color: var(--color-fg-primary);
+}
+
+.app-import-row--error .app-import-td {
+  background: color-mix(in srgb, var(--color-danger-primary) 6%, transparent);
+}
+
+.app-import-status--error {
+  color: var(--color-danger-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
+.app-import-status--ready {
+  color: var(--color-success-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
+.app-import-status--skipped {
+  color: var(--app-text-muted);
+}
+
+.app-import-status--update {
+  color: var(--app-accent-blue);
+  font-weight: var(--font-weight-semibold);
+}
+
+.app-import-error-banner {
+  background: color-mix(in srgb, var(--color-danger-primary) 8%, transparent);
+  border: var(--stroke-thin) solid var(--color-danger-primary);
+  border-radius: var(--radius-md);
+  color: var(--color-danger-primary);
+  padding: var(--space-sNudge) var(--space-l);
+  font-size: var(--font-size-300);
+}
+
+.app-import-progress {
+  font-size: var(--font-size-300);
+  color: var(--app-text-muted);
+  font-style: italic;
+  margin: var(--space-l) 0 0 0;
+}
+
+.app-import-result-area .app-import-section {
+  border-left-color: var(--app-success);
 }
