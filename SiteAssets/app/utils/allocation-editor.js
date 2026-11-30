@@ -39,7 +39,7 @@
  */
 
 import {
-  Container, Text, Button, FormField, Dialog, Toast, NumberInput, DateInput, CurrentUser,
+  Container, Text, Button, FormField, ComboBox, Dialog, Toast, NumberInput, DateInput, CurrentUser,
 } from '../libs/nofbiz/nofbiz.base.js'
 import { createLabeledField } from './form-helpers.js'
 import { validatePeriods, savePersonProjectPeriods, formatDateShort } from './allocations.js'
@@ -95,6 +95,13 @@ export function createAllocationEditor({ siteApi }) {
   let currentOnSaved = null       // async callback to reload host data
   let currentProjectWindow = null // { start: string|null, end: string|null }
 
+  // Person-picker config (optional) -- set in open(), null when not provided.
+  // Shape: { editable: boolean, options: ComboBoxOptionProps[], rowsForEmail: (email) => rows[] }
+  let currentPersonPicker = null
+
+  // FormField for the person ComboBox -- created in open(), disposed on next open().
+  let currentPersonField = null
+
   // Active period field sets -- disposed in open() before creating new ones.
   // Each element: { id?: number, startDateField, endDateField, percentField }
   let currentFieldSets = []
@@ -109,6 +116,8 @@ export function createAllocationEditor({ siteApi }) {
   // Their .children are updated on open() and state transitions without
   // ever replacing the containers themselves.
   // -------------------------------------------------------------------------
+  // Person picker (optional): populated when open() receives a personPicker param.
+  const personContainer = new Container([], { class: 'app-alloc-editor__person-picker' })
   const infoContainer = new Container([])
   const periodsContainer = new Container([], { class: 'app-alloc-editor__periods' })
   const validationContainer = new Container([], { class: 'app-alloc-editor__validation' })
@@ -122,7 +131,7 @@ export function createAllocationEditor({ siteApi }) {
     title: 'Edit allocation',
     class: 'app-modal-shell app-modal-shell--create',
     closeOnFocusLoss: false,
-    content: [infoContainer, periodsContainer, validationContainer, actionsRow],
+    content: [personContainer, infoContainer, periodsContainer, validationContainer, actionsRow],
   })
 
   // -------------------------------------------------------------------------
@@ -140,6 +149,43 @@ export function createAllocationEditor({ siteApi }) {
       if (!fs.percentField.isDisposed) fs.percentField.dispose()
     }
     currentFieldSets = []
+  }
+
+  /** Dispose the person picker FormField if one is active. */
+  function disposePersonField() {
+    if (currentPersonField && !currentPersonField.isDisposed) {
+      currentPersonField.dispose()
+    }
+    currentPersonField = null
+  }
+
+  /**
+   * Initialise currentFieldSets from currentRows.
+   * When currentRows is non-empty, creates one field set per existing period.
+   * When empty, starts with a single blank period at 50%.
+   * Subscribes each new field set to live validation.
+   * Callers must call disposeCurrentFields() first to avoid leaking old subscribers.
+   */
+  function initFieldSetsFromRows() {
+    if (currentRows.length > 0) {
+      currentFieldSets = currentRows.map(r => ({
+        id: r.id,
+        startDateField: new FormField({ value: r.startDate || '' }),
+        endDateField: new FormField({ value: r.endDate || '' }),
+        // Convert stored 0-1 FTE fraction to percent units for the NumberInput.
+        percentField: new FormField({ value: Math.round(r.fte * 100) }),
+      }))
+    } else {
+      currentFieldSets = [{
+        id: undefined,
+        startDateField: new FormField({ value: '' }),
+        endDateField: new FormField({ value: '' }),
+        percentField: new FormField({ value: 50 }),
+      }]
+    }
+    for (const fs of currentFieldSets) {
+      subscribeFieldSet(fs)
+    }
   }
 
   /**
@@ -567,18 +613,29 @@ export function createAllocationEditor({ siteApi }) {
    * @param {object} params
    * @param {object} params.project  Projects list item with UUID, Title, StartDate,
    *                                 ExpectedEndDate, CloseDate, Status
-   * @param {{ email: string, displayName: string }} params.person
-   * @param {object[]} params.rows   normalizeAllocation() outputs for this person
+   * @param {{ email: string, displayName: string }} params.person  Default person
+   *                                 (pre-selected in picker; the only option for
+   *                                 non-admins)
+   * @param {object[]} params.rows   normalizeAllocation() outputs for params.person
    *                                 on this project (may be empty)
    * @param {Function} params.onSaved  Async callback invoked after every save/remove
    *                                   that changed data, including partial failures,
    *                                   so the host can reload and reflect real state.
+   * @param {object}  [params.personPicker]  Optional person-selection config.
+   *   When provided, a Person ComboBox appears at the top of the editor.
+   *   - editable {boolean}  true = admin ComboBox; false = read-only display
+   *   - options  {Array<{label, value: {email, displayName}}>}  All selectable people
+   *   - rowsForEmail {(email: string) => object[]}  Returns normalizeAllocation()
+   *       outputs for a given person's email (lowercase) on this project so that
+   *       picking an existing team member loads their periods for editing.
+   *   Without personPicker the editor behaves exactly as before this change.
    */
-  function open({ project, person, rows, onSaved }) {
+  function open({ project, person, rows, onSaved, personPicker }) {
     currentProject = project
     currentPerson = person
     currentRows = rows || []
     currentOnSaved = onSaved
+    currentPersonPicker = personPicker || null
 
     const today = new Date().toISOString().split('T')[0]
     currentProjectWindow = getProjectWindow(project, today)
@@ -590,43 +647,92 @@ export function createAllocationEditor({ siteApi }) {
       ? formatDateShort(currentProjectWindow.end)
       : 'no end date'
 
-    // Rebuild subtitle + project-window hint.
-    infoContainer.children = [
-      new Text(
-        `${person.displayName || person.email} on ${project.Title}`,
-        { type: 'p', class: 'app-alloc-editor__subtitle' },
-      ),
-      new Text(
-        `Project window: ${startLabel} to ${endLabel}`,
-        { type: 'p', class: 'app-alloc-editor__hint' },
-      ),
-    ]
+    // Dispose previous person field (clears its subscriber).
+    disposePersonField()
 
-    // Dispose previous field sets (clears subscribers) before creating new ones.
-    disposeCurrentFields()
+    // Build person picker container or clear it.
+    if (currentPersonPicker) {
+      const { editable, options } = currentPersonPicker
 
-    if (currentRows.length > 0) {
-      currentFieldSets = currentRows.map(r => ({
-        id: r.id,
-        startDateField: new FormField({ value: r.startDate || '' }),
-        endDateField: new FormField({ value: r.endDate || '' }),
-        // Convert stored 0-1 FTE fraction to percent units for the NumberInput.
-        percentField: new FormField({ value: Math.round(r.fte * 100) }),
-      }))
+      if (editable) {
+        // Admin case: editable ComboBox for person selection across the team.
+        const personEmailLower = (person.email || '').toLowerCase()
+        const defaultOpt = options.find(o => (o.value?.email || '').toLowerCase() === personEmailLower)
+          || { label: person.displayName || person.email, value: { email: person.email, displayName: person.displayName || person.email } }
+
+        currentPersonField = new FormField({ value: defaultOpt })
+
+        const personCombo = new ComboBox(currentPersonField, options, {
+          allowFiltering: true,
+          placeholder: 'Select person',
+        })
+
+        currentPersonField.subscribe((opt) => {
+          if (currentPersonField.isDisposed) return
+          if (!opt || !opt.value?.email) return
+          const newEmail = (opt.value.email || '').toLowerCase()
+          if (newEmail === (currentPerson.email || '').toLowerCase()) return
+
+          currentPerson = {
+            email: opt.value.email,
+            displayName: opt.value.displayName || opt.label,
+          }
+          currentRows = currentPersonPicker.rowsForEmail(newEmail)
+
+          disposeCurrentFields()
+          initFieldSetsFromRows()
+
+          rebuildPeriodsUI()
+          rebuildFooter()
+          runValidation()
+        })
+
+        // Rebuild person container with fresh ComboBox (SPARC inputs ignore
+        // FormField value writes after render; always rebuild via .children).
+        personContainer.children = [
+          createLabeledField('Person', personCombo),
+        ]
+      } else {
+        // Non-admin case: plain read-only text prevents keyboard bypass of a
+        // disabled ComboBox (typing + ArrowDown + Enter could change the name).
+        personContainer.children = [
+          createLabeledField('Person', new Container([
+            new Text(person.displayName || person.email, { type: 'span', class: 'app-alloc-editor__person-name' }),
+            ...(person.email ? [new Text(person.email, { type: 'span', class: 'app-alloc-editor__person-email app-text-muted' })] : []),
+          ], { class: 'app-alloc-editor__person-readonly' })),
+        ]
+      }
+
+      // infoContainer: show project name + window (person shown above).
+      infoContainer.children = [
+        new Text(
+          project.Title,
+          { type: 'p', class: 'app-alloc-editor__subtitle' },
+        ),
+        new Text(
+          `Project window: ${startLabel} to ${endLabel}`,
+          { type: 'p', class: 'app-alloc-editor__hint' },
+        ),
+      ]
     } else {
-      // No existing rows: start with one empty period at 50%.
-      currentFieldSets = [{
-        id: undefined,
-        startDateField: new FormField({ value: '' }),
-        endDateField: new FormField({ value: '' }),
-        percentField: new FormField({ value: 50 }),
-      }]
+      // No person picker: clear container and use original subtitle behaviour.
+      personContainer.children = []
+
+      infoContainer.children = [
+        new Text(
+          `${person.displayName || person.email} on ${project.Title}`,
+          { type: 'p', class: 'app-alloc-editor__subtitle' },
+        ),
+        new Text(
+          `Project window: ${startLabel} to ${endLabel}`,
+          { type: 'p', class: 'app-alloc-editor__hint' },
+        ),
+      ]
     }
 
-    // Wire live validation.
-    for (const fs of currentFieldSets) {
-      subscribeFieldSet(fs)
-    }
+    // Dispose previous period field sets (clears subscribers) before creating new ones.
+    disposeCurrentFields()
+    initFieldSetsFromRows()
 
     // Build initial UI state.
     rebuildPeriodsUI()

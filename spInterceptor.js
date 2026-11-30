@@ -98,6 +98,7 @@ var SPInterceptor = (function ($) {
     if (_spMockData.groups) store.groups = _spMockData.groups;
     if (_spMockData.groupMembers) store.groupMembers = _spMockData.groupMembers;
     if (_spMockData.staleUser) $.extend(store.staleUser, _spMockData.staleUser);
+    if (_spMockData.userGroups) store.userGroups = _spMockData.userGroups;
     if (_spMockData.lists) {
       Object.keys(_spMockData.lists).forEach(function (title) {
         store.lists[title] = _spMockData.lists[title];
@@ -228,6 +229,34 @@ var SPInterceptor = (function ($) {
       MultipleMatches: [],
     },
   ];
+
+  // Seed users from sharepointContext.js groupMembers that are missing above get
+  // a directory entry too, so people pickers find every seed person and the
+  // mockUser switch resolves their site groups. The directory key uses the
+  // "domain" login (like the entries above), which differs from the site login,
+  // so CurrentUser treats it as an extra account and recovers the groups.
+  if (typeof _spMockData !== 'undefined' && _spMockData.groupMembers) {
+    var _knownEmails = _mockPeople.map(function (p) { return p.EntityData.Email.toLowerCase(); });
+    Object.keys(_spMockData.groupMembers).forEach(function (title) {
+      _spMockData.groupMembers[title].forEach(function (m) {
+        var email = (m.Email || '').toLowerCase();
+        if (!email || _knownEmails.indexOf(email) !== -1) return;
+        _knownEmails.push(email);
+        var shortLogin = String(m.LoginName || '').split('\\').pop();
+        _mockPeople.push({
+          Key: 'i:0#.w|domain\\' + shortLogin,
+          DisplayText: m.Title,
+          IsResolved: true,
+          EntityType: 'User',
+          EntityData: { Email: m.Email, Title: '' },
+          Description: m.Email,
+          ProviderName: 'Active Directory',
+          ProviderDisplayName: 'Active Directory',
+          MultipleMatches: [],
+        });
+      });
+    });
+  }
 
   // -- CAML query engine --
 
@@ -438,8 +467,10 @@ var SPInterceptor = (function ($) {
       var params = body.queryParams;
       var query = (params.QueryString || '').toLowerCase();
       var filtered = _mockPeople.filter(function (p) {
+        // Login key too: CurrentUser searches by the short login (e.g. "mbrown").
         return p.DisplayText.toLowerCase().indexOf(query) !== -1 ||
-               p.EntityData.Email.toLowerCase().indexOf(query) !== -1;
+               p.EntityData.Email.toLowerCase().indexOf(query) !== -1 ||
+               String(p.Key || '').toLowerCase().indexOf(query) !== -1;
       });
       _log('POST', url, 'people search "' + query + '" -> ' + filtered.length + ' results');
       return _ok({
@@ -461,7 +492,9 @@ var SPInterceptor = (function ($) {
     var groupsByIdMatch = url.match(/getuserbyid\((\d+)\)\/groups/);
     if (m === 'GET' && groupsByIdMatch) {
       var uid = parseInt(groupsByIdMatch[1], 10);
-      var ugroups = uid === STALE_USER_ID ? [] : store.groups;
+      // store.userGroups is set by the sharepointContext mockUser switch;
+      // by default the current user (John Doe) is in every site group.
+      var ugroups = uid === STALE_USER_ID ? [] : (store.userGroups || store.groups);
       _log('GET', url, 'user groups (id ' + uid + ') -> ' + ugroups.length);
       // Return BOTH envelopes: SiteApi.getUserGroupsByLogin reads `.value`
       // directly, while people.api unwraps `.d`. Serving both keeps every caller

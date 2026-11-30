@@ -14,6 +14,7 @@ import { createCapacityTab } from '../utils/capacity-tab.js'
 import { statusClass } from '../../../utils/project-card.js'
 import { accessBadgeModifier, accessLevelLabel } from '../../../utils/display-helpers.js'
 import { resolveEffectiveRole, filterProjectsByAccess, fetchAllDelegations, deriveUserScopes, canPerformAction, canDeleteProject, canChangeProjectRole } from '../../../utils/access-control.js'
+import { createNoAccessView } from '../../../utils/no-access-view.js'
 import { createUmbrellaPicker, seedUmbrellaCurrent } from '../../../utils/umbrella-picker.js'
 import { buildTreeData } from '../../../utils/tree-viz.js'
 import { createUmbrellaViews } from '../../../utils/umbrella-views.js'
@@ -56,7 +57,9 @@ export default defineRoute(async (config) => {
 
   const project = projects[0]
   if (!project) {
-    throw new SystemError('ProjectNotFound', `No project found for UUID: ${uuid}`)
+    console.warn('[ProjectDetail] project not found', { uuid })
+    config.setRouteTitle('Not found')
+    return [createNoAccessView('This item does not exist or was deleted.')]
   }
 
   const user = new CurrentUser()
@@ -64,7 +67,9 @@ export default defineRoute(async (config) => {
   const effectiveRole = resolveEffectiveRole(project, user.get('email'), user.accessLevel, projectDelegations, userScopes)
 
   if (!effectiveRole) {
-    throw new SystemError('AccessDenied', 'You do not have access to this project', { breaksFlow: true })
+    console.warn('[ProjectDetail] access denied', { uuid, userEmail: user.get('email') })
+    config.setRouteTitle('No access')
+    return [createNoAccessView('This project is restricted. Ask its project manager or an admin for access.')]
   }
 
   const canEdit = canPerformAction(effectiveRole, 'edit')

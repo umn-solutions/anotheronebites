@@ -144,8 +144,10 @@ export const CAPACITY_PLANNED_STATUSES = ['Pipeline']
 
 /**
  * Allocation NumberInput constraints (percent units, stored as fractions).
- * min: 5%, max: 100%, step: 5% increments.
+ * min: 5%, max: 200%, step: 5% increments. One period may go above 100%
+ * (overworked people); anything over 100% is flagged "Over allocated".
+ * 200% is a typo guard (user decision 2026-11-30).
  */
 export const ALLOCATION_MIN_PERCENT = 5
-export const ALLOCATION_MAX_PERCENT = 100
+export const ALLOCATION_MAX_PERCENT = 200
 export const ALLOCATION_STEP_PERCENT = 5

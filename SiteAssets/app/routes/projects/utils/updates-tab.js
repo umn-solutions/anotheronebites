@@ -205,135 +205,150 @@ export function createUpdatesTab({ project, updates: initialUpdates, siteApi, uu
     { class: 'app-timeline-list' }
   )
 
+  const canAddUpdate = canPerformAction(effectiveRole, 'addUpdate')
+  const isClosed = isProjectClosed(project)
+
   // -------------------------------------------------------------------
   // New Update dialog (LOG-1 + LOG-2 + LOG-3)
   //
-  // FormFields are persistent across opens. Input components (TextInput,
-  // TextArea, ComboBox) are rebuilt fresh on each open via buildDialogInputs()
-  // so that the DOM always reflects the reset FormField values and no stale
-  // text from a previous session appears when the dialog reopens.
+  // Only built when the user can post updates and the project is open.
+  // When neither condition holds, an empty placeholder dialog is used so
+  // the caller's return array stays valid (no null check needed there).
+  // Not building the inputs when they cannot be used also prevents Tab
+  // from reaching hidden form fields on read-only or closed projects.
   // -------------------------------------------------------------------
 
-  const updateTitleField = new FormField({ value: '', validatorCallback: v => typeof v === 'string' && v.trim().length > 0 })
-  const descriptionField = new FormField({ value: '', validatorCallback: v => typeof v === 'string' && v.trim().length > 0 })
-  const updateTagField = new FormField({ value: 'Update' })
+  let newUpdateDialog
 
-  // Error summary box shown at the top of the dialog when submit fails.
-  // Hidden automatically via CSS :empty when it has no children.
-  const errorSummary = new Container([], { class: 'app-form-error-summary' })
+  if (canAddUpdate && !isClosed) {
+    const updateTitleField = new FormField({ value: '', validatorCallback: v => typeof v === 'string' && v.trim().length > 0 })
+    const descriptionField = new FormField({ value: '', validatorCallback: v => typeof v === 'string' && v.trim().length > 0 })
+    const updateTagField = new FormField({ value: 'Update' })
 
-  // Mutable validatedField refs -- reassigned by buildDialogInputs() on each open.
-  let titleVF, descVF, tagVF
+    // Error summary box shown at the top of the dialog when submit fails.
+    // Hidden automatically via CSS :empty when it has no children.
+    const errorSummary = new Container([], { class: 'app-form-error-summary' })
 
-  // Container that holds the input group; rebuilt on each open via .children setter.
-  const inputsContainer = new Container([])
+    // Mutable validatedField refs -- reassigned by buildDialogInputs() on each open.
+    let titleVF, descVF, tagVF
 
-  /**
-   * Reset FormField values to defaults and rebuild the DOM input components fresh.
-   * Called each time the New update dialog opens so the DOM always shows current
-   * defaults, not whatever the user typed or selected in a previous session.
-   */
-  function buildDialogInputs() {
-    updateTitleField.value = getMondayLabel()
-    descriptionField.value = ''
-    updateTagField.value = 'Update'
-    errorSummary.children = []
-    titleVF = validatedField('Title', new TextInput(updateTitleField, { placeholder: 'Short headline' }), true, getFieldHint('project.log', 'updateTitle'))
-    descVF  = validatedField('Description', new TextArea(descriptionField, { placeholder: 'Describe what changed...', rows: 5 }), true, getFieldHint('project.log', 'updateDescription'))
-    tagVF   = validatedField('Tag', new ComboBox(updateTagField, UPDATE_TAGS, { allowFiltering: false }), false, getFieldHint('project.log', 'tag'))
-    inputsContainer.children = [titleVF.node, descVF.node, tagVF.node]
-  }
+    // Container that holds the input group; rebuilt on each open via .children setter.
+    const inputsContainer = new Container([])
 
-  // Build once at construction so dialog renders with valid child refs on first open.
-  buildDialogInputs()
+    /**
+     * Reset FormField values to defaults and rebuild the DOM input components fresh.
+     * Called each time the New update dialog opens so the DOM always shows current
+     * defaults, not whatever the user typed or selected in a previous session.
+     */
+    function buildDialogInputs() {
+      updateTitleField.value = getMondayLabel()
+      descriptionField.value = ''
+      updateTagField.value = 'Update'
+      errorSummary.children = []
+      titleVF = validatedField('Title', new TextInput(updateTitleField, { placeholder: 'Short headline' }), true, getFieldHint('project.log', 'updateTitle'))
+      descVF  = validatedField('Description', new TextArea(descriptionField, { placeholder: 'Describe what changed...', rows: 5 }), true, getFieldHint('project.log', 'updateDescription'))
+      tagVF   = validatedField('Tag', new ComboBox(updateTagField, UPDATE_TAGS, { allowFiltering: false }), false, getFieldHint('project.log', 'tag'))
+      inputsContainer.children = [titleVF.node, descVF.node, tagVF.node]
+    }
 
-  function clearUpdateErrors() {
-    errorSummary.children = []
-    if (titleVF) titleVF.setError(null)
-    if (descVF) descVF.setError(null)
-  }
+    // Build once at construction so dialog renders with valid child refs on first open.
+    buildDialogInputs()
 
-  const cancelUpdateBtn = new Button('Cancel', {
-    variant: 'secondary',
-    class: 'app-btn-secondary',
-    onClickHandler: () => newUpdateDialog.close()
-  })
+    function clearUpdateErrors() {
+      errorSummary.children = []
+      if (titleVF) titleVF.setError(null)
+      if (descVF) descVF.setError(null)
+    }
 
-  const submitUpdateBtn = new Button('Post update', {
-    variant: 'primary',
-    class: 'app-btn-primary',
-    onClickHandler: async () => {
-      clearUpdateErrors()
-      const errs = []
-      if (!updateTitleField.value?.trim()) { titleVF.setError('Required.'); errs.push('Title is required') } else titleVF.setError(null)
-      if (!descriptionField.value?.trim()) { descVF.setError('Required.'); errs.push('a description is required') } else descVF.setError(null)
+    const cancelUpdateBtn = new Button('Cancel', {
+      variant: 'secondary',
+      class: 'app-btn-secondary',
+      onClickHandler: () => newUpdateDialog.close()
+    })
 
-      if (errs.length) {
-        errorSummary.children = [
-          new Text(`${errs.length} field${errs.length > 1 ? 's' : ''} need attention`, { type: 'p', class: 'app-form-error-summary__title' }),
-          new Text(errs.join(' · '), { type: 'p', class: 'app-form-error-summary__detail' })
-        ]
-        return
-      }
+    const submitUpdateBtn = new Button('Post update', {
+      variant: 'primary',
+      class: 'app-btn-primary',
+      onClickHandler: async () => {
+        clearUpdateErrors()
+        const errs = []
+        if (!updateTitleField.value?.trim()) { titleVF.setError('Required.'); errs.push('Title is required') } else titleVF.setError(null)
+        if (!descriptionField.value?.trim()) { descVF.setError('Required.'); errs.push('A description is required') } else descVF.setError(null)
 
-      submitUpdateBtn.isLoading = true
-      const loading = Toast.loading('Posting update...')
-      try {
-        // Guard: re-fetch the project to ensure it has not been closed by another
-        // user while this dialog was open. Refuse to post on a closed project.
-        const freshCheck = await siteApi.list(LIST_PROJECTS).getItemByUUID(uuid)
-        if (freshCheck && freshCheck[0] && isProjectClosed(freshCheck[0])) {
-          loading.error('This project has been closed. Reload the page to see the latest state.')
+        if (errs.length) {
+          errorSummary.children = [
+            new Text(errs.length === 1 ? '1 field needs attention' : `${errs.length} fields need attention`, { type: 'p', class: 'app-form-error-summary__title' }),
+            new Text(errs.join(' · '), { type: 'p', class: 'app-form-error-summary__detail' })
+          ]
           return
         }
 
-        const currentUser = new CurrentUser()
-        const tagVal = typeof updateTagField.value === 'object'
-          ? (updateTagField.value.value || 'Update')
-          : (updateTagField.value || 'Update')
-        const updatePayload = buildUpdatePayload({
-          projectUuid: uuid,
-          updateDate: new Date().toISOString().split('T')[0],
-          title: updateTitleField.value,
-          tag: tagVal,
-          description: descriptionField.value,
-          submittedBy: { email: currentUser.get('email'), displayName: currentUser.get('displayName') },
-        })
-        await siteApi.list(LIST_PROJECT_UPDATES).createItem(updatePayload)
-        loading.success('Update posted')
-        newUpdateDialog.close()
-        updates = await siteApi.list(LIST_PROJECT_UPDATES).getItems({ ProjectUUID: uuid })
-        refreshTimeline()
-      } catch (err) {
-        console.error('[UpdatesTab] post update:', err)
-        loading.error('Failed to post update')
-      } finally {
-        if (submitUpdateBtn.isAlive) submitUpdateBtn.isLoading = false
-      }
-    }
-  })
+        submitUpdateBtn.isLoading = true
+        const loading = Toast.loading('Posting update...')
+        try {
+          // Guard: re-fetch the project to ensure it has not been closed by another
+          // user while this dialog was open. Refuse to post on a closed project.
+          const freshCheck = await siteApi.list(LIST_PROJECTS).getItemByUUID(uuid)
+          if (freshCheck && freshCheck[0] && isProjectClosed(freshCheck[0])) {
+            loading.error('This project has been closed. Reload the page to see the latest state.')
+            return
+          }
 
-  const newUpdateDialog = new Dialog({
-    closeOnFocusLoss: false,
-    class: 'app-modal-shell app-modal-shell--create',
-    title: 'New update',
-    onCloseHandler: () => {
-      // Clear error summary on close; fresh inputs are built on the next open.
-      errorSummary.children = []
-    },
-    content: [
-      errorSummary,
-      inputsContainer,
-      new Container([cancelUpdateBtn, submitUpdateBtn], { class: 'app-modal-actions' })
-    ]
-  })
+          const currentUser = new CurrentUser()
+          const tagVal = typeof updateTagField.value === 'object'
+            ? (updateTagField.value.value || 'Update')
+            : (updateTagField.value || 'Update')
+          const updatePayload = buildUpdatePayload({
+            projectUuid: uuid,
+            updateDate: new Date().toISOString().split('T')[0],
+            title: updateTitleField.value,
+            tag: tagVal,
+            description: descriptionField.value,
+            submittedBy: { email: currentUser.get('email'), displayName: currentUser.get('displayName') },
+          })
+          await siteApi.list(LIST_PROJECT_UPDATES).createItem(updatePayload)
+          loading.success('Update posted')
+          newUpdateDialog.close()
+          updates = await siteApi.list(LIST_PROJECT_UPDATES).getItems({ ProjectUUID: uuid })
+          refreshTimeline()
+        } catch (err) {
+          console.error('[UpdatesTab] post update:', err)
+          loading.error('Failed to post update')
+        } finally {
+          if (submitUpdateBtn.isAlive) submitUpdateBtn.isLoading = false
+        }
+      }
+    })
+
+    newUpdateDialog = new Dialog({
+      closeOnFocusLoss: false,
+      class: 'app-modal-shell app-modal-shell--create',
+      title: 'New update',
+      onCloseHandler: () => {
+        // Clear error summary on close; fresh inputs are built on the next open.
+        errorSummary.children = []
+      },
+      content: [
+        errorSummary,
+        inputsContainer,
+        new Container([cancelUpdateBtn, submitUpdateBtn], { class: 'app-modal-actions' })
+      ]
+    })
+  } else {
+    // Empty placeholder -- no interactive content, so Tab cannot navigate into it
+    // when the dialog is hidden. Always non-null so the caller's return array is valid.
+    newUpdateDialog = new Dialog({
+      closeOnFocusLoss: false,
+      class: 'app-modal-shell app-modal-shell--create',
+      title: 'New update',
+      content: [],
+    })
+  }
 
   // -------------------------------------------------------------------
   // Close Project dialog (open projects) and Reopen dialog (closed projects)
   // -------------------------------------------------------------------
 
-  const canAddUpdate = canPerformAction(effectiveRole, 'addUpdate')
-  const isClosed = isProjectClosed(project)
   const canClose = canCloseProject(project, userEmail, siteAccessLevel)
   const canReopen = siteAccessLevel === 'ADMIN'
 

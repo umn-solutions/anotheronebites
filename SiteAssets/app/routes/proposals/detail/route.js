@@ -9,7 +9,8 @@ import { getFieldHint } from '../../../utils/field-descriptions.js'
 import { loadDefinitions } from '../../../utils/definitions.js'
 import { loadScopes, getScopeOptions } from '../../../utils/scopes.js'
 import { statusClass } from '../../../utils/project-card.js'
-import { fetchUserScopes, isScopeOrCreatorVisible, canValidateProposal } from '../../../utils/access-control.js'
+import { fetchUserScopes, isScopeOrCreatorVisible, canValidateProposal, canEditOwnedItem } from '../../../utils/access-control.js'
+import { createNoAccessView } from '../../../utils/no-access-view.js'
 
 export default defineRoute(async (config) => {
   const siteApi = new SiteApi()
@@ -29,7 +30,9 @@ export default defineRoute(async (config) => {
 
   const proposal = proposals[0]
   if (!proposal) {
-    throw new SystemError('ProposalNotFound', `No proposal found for UUID: ${uuid}`)
+    console.warn('[ProposalDetail] proposal not found', { uuid })
+    config.setRouteTitle('No access')
+    return [createNoAccessView('This item does not exist or was deleted.')]
   }
 
   // Access gate: ADMIN sees all; untagged proposals are creator+ADMIN only; scoped proposals require scope membership or creator
@@ -45,14 +48,16 @@ export default defineRoute(async (config) => {
   }
 
   if (!isScopeOrCreatorVisible(proposal, userEmail, accessLevel, userScopes, false)) {
-    throw new SystemError('AccessDenied', 'You do not have access to this proposal', { breaksFlow: true })
+    console.warn('[ProposalDetail] access denied', { uuid, userEmail })
+    config.setRouteTitle('No access')
+    return [createNoAccessView('This proposal is restricted. Ask an admin for access.')]
   }
-
-  const isSubmitter = !!(proposal.SubmittedByEmail && proposal.SubmittedByEmail.toLowerCase() === userEmail)
 
   config.setRouteTitle(proposal.Title)
 
-  const canDelete = accessLevel === 'ADMIN' || isSubmitter
+  // Edit rights: ADMIN or creator only
+  const canEditProposal = canEditOwnedItem(proposal, userEmail, accessLevel)
+  const canDelete = canEditProposal
 
   let currentEtag = proposal['odata.etag']
 
@@ -116,36 +121,44 @@ export default defineRoute(async (config) => {
       })
     : null
 
-  // ---- Save button ----
-  const saveBtn = new Button('Save', {
-    variant: 'secondary',
-    class: 'app-btn-secondary',
-    onClickHandler: async () => {
-      saveBtn.isLoading = true
-      const loading = Toast.loading('Saving proposal...')
-      try {
-        await siteApi.list(LIST_PROPOSALS).updateItem(proposal.Id, {
-          Context: contextField.value,
-          ProjectType: comboValue(projectTypeField.value),
-          BusinessLine: comboValue(businessLineField.value),
-          Sponsor: optionToUserIdentity(sponsorField.value) || '',
-          Status: comboValue(statusField.value),
-          PMScope: comboValue(pmScopeField.value),
-        }, currentEtag)
-        const refreshed = await siteApi.list(LIST_PROPOSALS).getItemByUUID(uuid)
-        if (refreshed[0]) currentEtag = refreshed[0]['odata.etag']
-        loading.success('Proposal updated')
-      } catch (err) {
-        console.error('[ProposalDetail] save proposal:', err)
-        loading.error('Failed to save proposal')
-      } finally {
-        saveBtn.isLoading = false
-      }
-    }
-  })
+  // ---- Save button (only shown when canEditProposal) ----
+  const saveBtn = canEditProposal
+    ? new Button('Save', {
+        variant: 'secondary',
+        class: 'app-btn-secondary',
+        onClickHandler: async () => {
+          // Defence in depth: re-check permission before writing
+          if (!canEditOwnedItem(proposal, userEmail, accessLevel)) {
+            console.warn('[ProposalDetail] save blocked: not permitted', { uuid })
+            Toast.error('You do not have permission to edit this proposal')
+            return
+          }
+          saveBtn.isLoading = true
+          const loading = Toast.loading('Saving proposal...')
+          try {
+            await siteApi.list(LIST_PROPOSALS).updateItem(proposal.Id, {
+              Context: contextField.value,
+              ProjectType: comboValue(projectTypeField.value),
+              BusinessLine: comboValue(businessLineField.value),
+              Sponsor: optionToUserIdentity(sponsorField.value) || '',
+              Status: comboValue(statusField.value),
+              PMScope: comboValue(pmScopeField.value),
+            }, currentEtag)
+            const refreshed = await siteApi.list(LIST_PROPOSALS).getItemByUUID(uuid)
+            if (refreshed[0]) currentEtag = refreshed[0]['odata.etag']
+            loading.success('Proposal updated')
+          } catch (err) {
+            console.error('[ProposalDetail] save proposal:', err)
+            loading.error('Failed to save proposal')
+          } finally {
+            saveBtn.isLoading = false
+          }
+        }
+      })
+    : null
 
   // ---- Sponsor picker -- must be a named ref so resetPeoplePickerToStored can seed it ----
-  const sponsorPicker = new PeoplePicker(sponsorField, { placeholder: 'Select sponsor' })
+  const sponsorPicker = new PeoplePicker(sponsorField, { placeholder: 'Select sponsor', isDisabled: !canEditProposal })
   resetPeoplePickerToStored(sponsorPicker, sponsorField, proposal.Sponsor)
 
   // ---- Form section with labeled fields ----
@@ -153,24 +166,24 @@ export default defineRoute(async (config) => {
     // Heading row
     new Container([
       new Text('Proposal details', { type: 'h2' }),
-      new Text('Editable', { type: 'span', class: 'app-section-card__meta' }),
+      new Text(canEditProposal ? 'Editable' : 'Read only', { type: 'span', class: 'app-section-card__meta' }),
     ], { class: 'app-create-section__heading-row' }),
     // Context full-width
     new Container([
-      createLabeledField('Context', new TextArea(contextField), false, getFieldHint('proposal', 'context')),
+      createLabeledField('Context', new TextArea(contextField, { isDisabled: !canEditProposal }), false, getFieldHint('proposal', 'context')),
     ], { class: 'app-prop-context-area' }),
     // 2-up: category + business line
     new Container([
-      createLabeledField('Category', new ComboBox(projectTypeField, projectTypes, { allowFiltering: false, allowCreate: true }), false, getFieldHint('proposal', 'category')),
-      createLabeledField('Business line', new ComboBox(businessLineField, businessLines, { allowFiltering: true, allowCreate: true }), false, getFieldHint('proposal', 'businessLine')),
+      createLabeledField('Category', new ComboBox(projectTypeField, projectTypes, { allowFiltering: false, allowCreate: true, isDisabled: !canEditProposal }), false, getFieldHint('proposal', 'category')),
+      createLabeledField('Business line', new ComboBox(businessLineField, businessLines, { allowFiltering: true, allowCreate: true, isDisabled: !canEditProposal }), false, getFieldHint('proposal', 'businessLine')),
     ], { class: 'app-create-fields-2up' }),
     // 2-up: sponsor + pm scope
     new Container([
       createLabeledField('Sponsor', sponsorPicker, false, getFieldHint('proposal', 'sponsor')),
-      createLabeledField('PM scope', new ComboBox(pmScopeField, pmScopeOptions, { allowFiltering: false, placeholder: 'Select PM scope' }), false, getFieldHint('proposal', 'pmScope')),
+      createLabeledField('PM scope', new ComboBox(pmScopeField, pmScopeOptions, { allowFiltering: false, placeholder: 'Select PM scope', isDisabled: !canEditProposal }), false, getFieldHint('proposal', 'pmScope')),
     ], { class: 'app-create-fields-2up' }),
     // Status ComboBox
-    createLabeledField('Status', new ComboBox(statusField, projectStatuses, { allowFiltering: false }), false, getFieldHint('proposal', 'status')),
+    createLabeledField('Status', new ComboBox(statusField, projectStatuses, { allowFiltering: false, isDisabled: !canEditProposal }), false, getFieldHint('proposal', 'status')),
     // Action row: delete on left at natural width, convert+save on right
     new Container([
       new Container(
@@ -179,7 +192,7 @@ export default defineRoute(async (config) => {
       ),
       new Container([
         ...(validateBtn ? [validateBtn] : []),
-        saveBtn,
+        ...(saveBtn ? [saveBtn] : []),
       ], { class: 'app-prop-action-row__right' }),
     ], { class: 'app-prop-action-row' }),
   ], { class: 'app-form-section' })

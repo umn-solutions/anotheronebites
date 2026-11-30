@@ -1,5 +1,5 @@
 import {
-  defineRoute, ViewSwitcher, View, Container, Text, Card, LinkButton, Button, SiteApi, SystemError, CurrentUser, Toast
+  defineRoute, ViewSwitcher, View, Container, Text, Card, LinkButton, Button, SiteApi, CurrentUser, Toast
 } from '../../libs/nofbiz/nofbiz.base.js'
 import { exportSiteDataToExcel, exportLastUpdatesToExcel } from '../../utils/export-excel.js'
 import { LIST_DEFINITIONS, LIST_SCOPES, LIST_PROJECTS, LIST_PROGRAMS, P4P_SCOPE_TITLE } from '../../utils/constants.js'
@@ -14,12 +14,15 @@ import { createPeopleTab } from './utils/people-tab.js'
 import { createAllocationEditor } from '../../utils/allocation-editor.js'
 import { createProjectPicker } from '../../utils/project-picker.js'
 import { isAllocatableProject } from '../../utils/allocations.js'
+import { createNoAccessView } from '../../utils/no-access-view.js'
 
 export default defineRoute(async (config) => {
   config.setRouteTitle('Admin Area')
 
   if (new CurrentUser().accessLevel !== 'ADMIN') {
-    throw new SystemError('AccessDenied', 'Admin access required', { breaksFlow: true })
+    console.warn('[Admin] access denied', { userEmail: new CurrentUser().get('email') })
+    config.setRouteTitle('No access')
+    return [createNoAccessView('The Admin area is only available to admins.')]
   }
 
   const CATEGORY_MAP = [

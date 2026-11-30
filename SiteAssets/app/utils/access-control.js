@@ -412,3 +412,22 @@ export function canViewProfile(targetEmail, userEmail, siteAccessLevel) {
   const current = (userEmail || '').trim().toLowerCase()
   return target !== '' && target === current
 }
+
+/**
+ * Determine if the current user may edit a program or proposal.
+ * Allowed identities: site ADMIN or the item's creator (SubmittedByEmail).
+ * Email comparison is case-insensitive.
+ *
+ * Used by programs/detail and proposals/detail to gate the Edit tab and Save
+ * handler. Shared helper so both routes use the same rule (DRY).
+ *
+ * @param {object} item - Program or proposal record (must have SubmittedByEmail)
+ * @param {string} userEmail - Current user's email
+ * @param {'ADMIN'|'USER'|null} siteAccessLevel - User's site group label
+ * @returns {boolean}
+ */
+export function canEditOwnedItem(item, userEmail, siteAccessLevel) {
+  if (siteAccessLevel === 'ADMIN') return true
+  const email = (userEmail || '').trim().toLowerCase()
+  return !!(item.SubmittedByEmail && item.SubmittedByEmail.toLowerCase() === email)
+}

@@ -3,6 +3,7 @@ import {
   FormField, Toast, Dialog, CurrentUser
 } from '../../../libs/nofbiz/nofbiz.base.js'
 import { ACCESS_LEVELS, ACCESS_TYPES, LIST_PROJECT_ACCESS, LIST_PROJECTS } from '../../../utils/constants.js'
+import { accessLevelLabel } from '../../../utils/display-helpers.js'
 import { canPerformAction } from '../../../utils/access-control.js'
 import { createLabeledField, createFormSection, createFormRow, comboValue } from '../../../utils/form-helpers.js'
 import { getFieldHint } from '../../../utils/field-descriptions.js'
@@ -44,7 +45,7 @@ export function createAccessTab({ project, siteApi, uuid, effectiveRole, delegat
   // Accurate per-level descriptions (see .claude/rules/access-control.md).
   const ACCESS_LEVEL_DESCRIPTIONS = {
     NoRestriction: 'Open to everyone — unless a PM scope is set, in which case only that scope\'s members (plus project members and delegated users) can open it.',
-    Internal: 'Restricted — only admins, project members, and explicitly delegated users can open it. PM scope membership does not grant access.',
+    Internal: 'Restricted — only admins, project members, explicitly delegated users, and P4P scope members can open it. Other PM scope membership does not grant access.',
     Confidential: 'Confidential — only admins, project members, and explicitly delegated users can view it.',
   }
 
@@ -91,8 +92,9 @@ export function createAccessTab({ project, siteApi, uuid, effectiveRole, delegat
 
   function buildChangeAccessBtn(currentLevel) {
     const filteredLevels = ACCESS_LEVELS.filter(l => l !== 'Confidential')
+      .map(v => ({ label: accessLevelLabel(v), value: v }))
     const accessLevelField = new FormField({
-      value: { label: currentLevel, value: currentLevel }
+      value: { label: accessLevelLabel(currentLevel), value: currentLevel }
     })
     const accessLevelCombo = new ComboBox(accessLevelField, filteredLevels, {
       allowFiltering: false,

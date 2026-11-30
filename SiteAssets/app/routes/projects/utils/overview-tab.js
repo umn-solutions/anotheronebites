@@ -27,7 +27,7 @@ function createDatesAndScopeSection(project) {
     readOnlyRow('Expected End Date', project.ExpectedEndDate),
     project.CloseDate ? readOnlyRow('Close Date', project.CloseDate) : null,
     readOnlyRow('Product', project.Product),
-    readOnlyRow('Umbrella Project', project.UmbrellaProgram),
+    readOnlyRow('Umbrella', project.UmbrellaProgram),
   ].filter(Boolean)
 
   return new Container([
@@ -128,7 +128,11 @@ function createImpactAndTargetsSection(project) {
  */
 export function createOverviewTab({ project, updates }) {
   function buildContent(proj) {
-    const today = new Date()
+    // Use UTC midnight for today so comparisons with parseDateOrNull results
+    // (which also parse ISO strings as UTC midnight) have no time-of-day bias.
+    // Without this, the end date itself could show -1 instead of 0.
+    const todayStr = new Date().toISOString().split('T')[0]
+    const today = new Date(todayStr + 'T00:00:00Z')
     const MS_PER_DAY = 86400000
 
     function parseDateOrNull(dateStr) {

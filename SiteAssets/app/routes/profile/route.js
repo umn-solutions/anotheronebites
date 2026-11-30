@@ -120,6 +120,7 @@ export default defineRoute(async (config) => {
     (targetProfile && targetProfile.displayName) ||
     personAllocs.find(a => a.displayName)?.displayName ||
     allProjects.find(p => (p.ProjectManagerEmail || '').toLowerCase() === targetEmail)?.ProjectManager?.displayName ||
+    (!isViewingOther ? user.get('displayName') : null) ||
     targetEmail.split('@')[0]
 
   config.setRouteTitle(isViewingOther ? targetDisplayName : 'My Profile')

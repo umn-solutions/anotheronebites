@@ -23,7 +23,7 @@
  */
 
 import {
-  View, Container, Text, Button, FormField, ComboBox, Toast,
+  View, Container, Text, Button, Toast,
 } from '../../../libs/nofbiz/nofbiz.base.js'
 import {
   LIST_ALLOCATIONS, LIST_PROJECTS,
@@ -120,6 +120,9 @@ export function createCapacityTab({
     if (project.P4PPMEmail) {
       upsert(project.P4PPMEmail, project.P4PPM?.displayName || project.P4PPMEmail)
     }
+    if (project.SPOCEmail) {
+      upsert(project.SPOCEmail, project.SPOC?.displayName || project.SPOCEmail)
+    }
     const pmMemberEmails = (project.PMMembersEmail || '').split(';').map(s => s.trim()).filter(Boolean)
     const memberIdentities = Array.isArray(project.PMMembers) ? project.PMMembers : []
     for (const e of pmMemberEmails) {
@@ -144,7 +147,7 @@ export function createCapacityTab({
     for (const [email, person] of map) {
       person.periods = periodsByEmail.get(email) || []
       const roles = getProjectInvolvement(project, email)
-      for (const r of ['Project Manager', 'P4P PM', 'PM Member']) {
+      for (const r of ['Project Manager', 'P4P PM', 'PM Member', 'SPOC']) {
         if (roles.includes(r)) person.roles.add(r)
       }
       // Orphan: has alloc rows but no recognized role
@@ -395,70 +398,57 @@ export function createCapacityTab({
     ]
   }
 
-  // ---- Add-my-allocation and Add-person actions (into the team heading) ----
+  // ---- Single "Add allocation" button (team heading, right side) ----
   function renderAddSections(teamMap) {
-    const isCurrentUserInTeam = teamMap.has((userEmail || '').toLowerCase())
-    const actionItems = []
-
-    // "Add my allocation" for any viewer not already in the team
-    if (!isCurrentUserInTeam && canEditPerson(userEmail)) {
-      actionItems.push(
-        new Button('Add my allocation', {
-          variant: 'secondary',
-          class: 'app-btn-secondary app-btn-secondary--row',
-          onClickHandler: () => {
-            editor.open({
-              project,
-              person: { email: userEmail, displayName: userDisplayName },
-              rows: [],
-              onSaved: reload,
-            })
-          },
-        })
-      )
+    if (!canEditPerson(userEmail)) {
+      addActionsContainer.children = []
+      return
     }
 
-    // "Add person" (admin only): ComboBox + Add button
-    if (siteAccessLevel === 'ADMIN') {
-      const listedEmails = new Set([...teamMap.keys()])
-      const p4pOptions = getP4PMemberOptions(scopeItems).filter(opt => {
-        const e = (opt.value?.email || '').toLowerCase()
-        return !listedEmails.has(e)
-      })
+    // Build combined options for the person picker inside the editor:
+    // P4P members + anyone already on the team + current user (always included).
+    // Deduplicate by lowercase email, then sort alphabetically by display name.
+    const seen = new Set()
+    const rawOpts = []
 
-      if (p4pOptions.length > 0) {
-        const selectField = new FormField({ value: null })
-        const selectCombo = new ComboBox(selectField, p4pOptions, {
-          allowFiltering: true,
-          placeholder: 'Add a P4P member',
-        })
-        const addPersonBtn = new Button('Add', {
-          variant: 'secondary',
-          class: 'app-btn-secondary app-btn-secondary--row',
-          onClickHandler: () => {
-            const opt = selectField.value
-            if (!opt || !opt.value?.email) {
-              Toast.warning('Select a person first.')
-              return
-            }
-            editor.open({
-              project,
-              person: { email: opt.value.email, displayName: opt.value.displayName || opt.label },
-              rows: [],
-              onSaved: reload,
-            })
-          },
-        })
-        actionItems.push(
-          new Container(
-            [new Container([selectCombo], { class: 'app-proj-cap__add-combo' }), addPersonBtn],
-            { class: 'app-proj-cap__add-person-row' }
-          )
-        )
-      }
+    function pushOpt(email, displayName) {
+      const e = (email || '').toLowerCase()
+      if (!e || seen.has(e)) return
+      seen.add(e)
+      rawOpts.push({ label: displayName || e, value: { email: e, displayName: displayName || e } })
     }
 
-    addActionsContainer.children = actionItems
+    for (const opt of getP4PMemberOptions(scopeItems)) {
+      pushOpt(opt.value.email, opt.value.displayName)
+    }
+    for (const person of teamMap.values()) {
+      pushOpt(person.email, person.displayName)
+    }
+    // Always include the current user even if not P4P and not yet on the team
+    pushOpt(userEmail, userDisplayName)
+
+    rawOpts.sort((a, b) => a.label.localeCompare(b.label))
+
+    const addBtn = new Button('Add allocation', {
+      variant: 'secondary',
+      class: 'app-btn-secondary app-btn-secondary--row',
+      onClickHandler: () => {
+        const userEmailLower = (userEmail || '').toLowerCase()
+        editor.open({
+          project,
+          person: { email: userEmail, displayName: userDisplayName },
+          rows: teamMap.get(userEmailLower)?.periods || [],
+          onSaved: reload,
+          personPicker: {
+            editable: siteAccessLevel === 'ADMIN',
+            options: rawOpts,
+            rowsForEmail: (email) => teamMap.get(email.toLowerCase())?.periods || [],
+          },
+        })
+      },
+    })
+
+    addActionsContainer.children = [addBtn]
   }
 
   // ---- Async: overall monthly load per team member ----

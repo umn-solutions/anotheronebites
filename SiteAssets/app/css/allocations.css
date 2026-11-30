@@ -5,6 +5,12 @@
    Classes: app-alloc-editor__*
    ========================================================================== */
 
+/* Person picker (optional, shown when open() receives a personPicker param).
+   :not(:empty) keeps the margin-bottom from adding phantom space when hidden. */
+.app-alloc-editor__person-picker:not(:empty) {
+  margin-bottom: var(--space-l);
+}
+
 /* Subtitle line: "Person on Project Title" */
 .app-alloc-editor__subtitle {
   font-size: var(--font-size-300);
@@ -211,24 +217,6 @@
   align-items: center;
   gap: var(--space-sNudge);
   flex-wrap: wrap;
-}
-
-/* Add person inline row: ComboBox + Add button */
-.app-proj-cap__add-person-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sNudge);
-}
-
-/* Constrain the person ComboBox width (the combo itself must not outgrow its box) */
-.app-proj-cap__add-combo {
-  width: 220px;
-  flex: none;
-}
-
-.app-proj-cap__add-combo .nofbiz__combobox {
-  width: 100%;
-  min-width: 0;
 }
 
 /* Compact button sizing inside actions */

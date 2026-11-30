@@ -62,7 +62,8 @@ import { loadScopes, getScopeOptions, getP4PMemberOptions, isP4PMember, getDefau
 import { serializeProjectDraft, saveDraft, loadDraftById, attemptDraftDeletion as _attemptDraftDeletion } from '../../../utils/drafts.js';
 import { consumeQueryParam } from '../../../utils/query-params.js';
 import { getFieldHint } from '../../../utils/field-descriptions.js';
-import { buildAllocationPayload } from '../../../utils/allocations.js';
+import { buildAllocationPayload } from '../../../utils/allocations.js'
+import { accessLevelLabel } from '../../../utils/display-helpers.js';
 
 export default defineRoute(async (config) => {
 	config.setRouteTitle("Create Project");
@@ -494,8 +495,8 @@ export default defineRoute(async (config) => {
 					new ComboBox(
 						accessLevelField,
 						user.accessLevel === 'ADMIN'
-							? ACCESS_LEVELS
-							: ACCESS_LEVELS.filter(l => l !== 'Confidential'),
+							? ACCESS_LEVELS.map(v => ({ label: accessLevelLabel(v), value: v }))
+							: ACCESS_LEVELS.filter(l => l !== 'Confidential').map(v => ({ label: accessLevelLabel(v), value: v })),
 						{
 							allowFiltering: false,
 							placeholder: "Select access level",
@@ -848,9 +849,9 @@ export default defineRoute(async (config) => {
 			allocChildren.push(
 				createLabeledField(
 					'Your allocation (%)',
-					new NumberInput(allocationField, { step: 5, min: 0, max: 100 }),
+					new NumberInput(allocationField, { step: 5, min: 0, max: ALLOCATION_MAX_PERCENT }),
 				),
-				new Text('Share of your time on this project, 0 to 100%', {
+				new Text(`Share of your time on this project, 0 to ${ALLOCATION_MAX_PERCENT}%. Leave 0 for no allocation.`, {
 					type: 'p', class: 'app-field-hint',
 				}),
 			);
@@ -866,7 +867,7 @@ export default defineRoute(async (config) => {
 					const field = memberAllocFields.get(m.email);
 					return createLabeledField(
 						m.displayName || m.email,
-						new NumberInput(field, { step: 5, min: 0, max: 100 }),
+						new NumberInput(field, { step: 5, min: 0, max: ALLOCATION_MAX_PERCENT }),
 					);
 				});
 
@@ -1086,10 +1087,43 @@ export default defineRoute(async (config) => {
 	// this point, so the footer/header DOM ops are no-ops; the correct initial CSS
 	// classes set above on step1Footer, step2Footer, and step2HeaderContainer are
 	// what actually controls the first-render appearance.
+	// Silent (no Toast, no focus) validators used only during draft resume to
+	// determine the furthest step the saved data can support.
+	function step2FieldsComplete() {
+		if (userType.value === 'Leading') {
+			return !!(projectNameField.value?.trim()) &&
+				!!(pmOwnerField.value?.value?.email || pmOwnerField.value?.email) &&
+				!!comboValue(projectTypeField.value) &&
+				!!startDateField.value &&
+				!!expectedEndDateField.value &&
+				!!comboValue(accessLevelField.value) &&
+				!!comboValue(gdprField.value)
+		}
+		return !!(projectNameField.value?.trim()) &&
+			!!comboValue(projectTypeField.value) &&
+			!!startDateField.value
+	}
+
+	function step3FieldsComplete() {
+		if (!comboValue(statusField.value)) return false
+		if (!comboValue(pmScopeField.value)) return false
+		if (userType.value === 'Contributing' && !comboValue(p4pPmField.value)) return false
+		return true
+	}
+
 	if (isResumingPastStep1) {
 		step2HeaderContainer.children = [buildStep2Header()];
 		updateCharterFields();
-		wizard.setViewByIndex(1);
+		// Resume at the step the user was on when they saved, clamped to a valid
+		// range (steps 1-3) and walked back to the first step with missing required
+		// fields so the user is never placed on an incomplete step.
+		const savedStep = typeof draftPrefill?.step === 'number'
+			? Math.min(Math.max(draftPrefill.step, 1), TOTAL_STEPS - 1)
+			: 1
+		let targetStep = savedStep
+		if (targetStep >= 2 && !step2FieldsComplete()) targetStep = 1
+		if (targetStep >= 3 && !step3FieldsComplete()) targetStep = 2
+		wizard.setViewByIndex(targetStep);
 	}
 
 	// -------------------------------------------------------------------------

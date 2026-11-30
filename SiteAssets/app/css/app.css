@@ -759,6 +759,11 @@ select:focus-visible {
 	width: 600px;
 }
 
+/* Wide dialog for tables (e.g. the import error list). */
+.app-modal-shell--wide.nofbiz__dialog {
+	width: 56rem;
+}
+
 /* Body */
 .app-modal-shell .nofbiz__dialog__content {
 	padding: var(--space-l) var(--space-xxl) var(--space-xxl);
@@ -2065,5 +2070,32 @@ select:focus-visible {
 	outline: var(--stroke-thin) solid var(--color-focus-outer);
 	outline-offset: 2px;
 	border-radius: var(--radius-sm);
+}
+
+/* ---- No access / access denied screen (shared by all detail routes + admin) ---- */
+
+.app-no-access {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	text-align: center;
+	padding: var(--space-xxxl) var(--space-l);
+	min-height: 40vh;
+	gap: var(--space-l);
+}
+
+.app-no-access__heading {
+	font-size: var(--font-size-400);
+	font-weight: var(--font-weight-semibold);
+	color: var(--color-fg-primary);
+	margin: 0;
+}
+
+.app-no-access__description {
+	font-size: var(--font-size-300);
+	color: var(--app-fg-muted);
+	max-width: 36ch;
+	margin: 0;
 }
 

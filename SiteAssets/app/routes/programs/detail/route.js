@@ -5,7 +5,8 @@ import {
 } from '../../../libs/nofbiz/nofbiz.base.js'
 import { LIST_PROGRAMS, LIST_PROJECTS } from '../../../utils/constants.js'
 import { createDeleteAction, splitUuids } from '../../../utils/delete-entity.js'
-import { fetchAllDelegations, filterProjectsByAccess, deriveUserScopes, isScopeOrCreatorVisible } from '../../../utils/access-control.js'
+import { fetchAllDelegations, filterProjectsByAccess, deriveUserScopes, isScopeOrCreatorVisible, canEditOwnedItem } from '../../../utils/access-control.js'
+import { createNoAccessView } from '../../../utils/no-access-view.js'
 import { createUmbrellaPicker, seedUmbrellaCurrent } from '../../../utils/umbrella-picker.js'
 import { createLabeledField, createFormSection, createMultiPersonPicker, optionToUserIdentity, comboValue, resetPeoplePickerToStored } from '../../../utils/form-helpers.js'
 import { getFieldHint } from '../../../utils/field-descriptions.js'
@@ -36,13 +37,19 @@ export default defineRoute(async (config) => {
 
   const program = allPrograms.find(p => p.UUID === uuid)
   if (!program) {
-    throw new SystemError('ProgramNotFound', `No program found for UUID: ${uuid}`)
+    console.warn('[ProgramDetail] program not found', { uuid })
+    config.setRouteTitle('No access')
+    return [createNoAccessView('This item does not exist or was deleted.')]
   }
 
   // Access gate: ADMIN sees all; untagged programs are public; scoped programs require scope membership or creator
   if (!isScopeOrCreatorVisible(program, user.get('email'), user.accessLevel, userScopes, true)) {
-    throw new SystemError('AccessDenied', 'You do not have access to this program', { breaksFlow: true })
+    console.warn('[ProgramDetail] access denied', { uuid, userEmail: user.get('email') })
+    config.setRouteTitle('No access')
+    return [createNoAccessView('This program is restricted. Ask an admin for access.')]
   }
+
+  const canEditProgram = canEditOwnedItem(program, user.get('email'), user.accessLevel)
 
   config.setRouteTitle(program.Title)
 
@@ -96,7 +103,7 @@ export default defineRoute(async (config) => {
       (p.LinkedPrograms && p.LinkedPrograms.split(';').map(s => s.trim()).includes(uuid))
     )
   )
-  const childProjects = allProjects.filter(p => {
+  const childProjects = accessibleProjects.filter(p => {
     const linked = (p.LinkedPrograms || '').split(';').map(s => s.trim()).filter(Boolean)
     return linked.includes(uuid)
   })
@@ -394,6 +401,13 @@ export default defineRoute(async (config) => {
     variant: 'primary',
     class: 'app-btn-primary',
     onClickHandler: async () => {
+      // Defence in depth: re-check permission before writing
+      if (!canEditOwnedItem(program, user.get('email'), user.accessLevel)) {
+        console.warn('[ProgramDetail] save blocked: not permitted', { uuid })
+        Toast.error('You do not have permission to edit this program')
+        return
+      }
+
       if (!programNameField.value) {
         programNameField.focusOnInput()
         Toast.error('Program name is required', { duration: 4000, autoClose: true })
@@ -412,13 +426,11 @@ export default defineRoute(async (config) => {
           LinkedPrograms: umbrellaEditField.value?.value || '',
           PMScope: comboValue(pmScopeEditField.value),
         }, program['odata.etag'])
-        const [fresh] = await siteApi.list(LIST_PROGRAMS).getItemByUUID(program.UUID)
-        if (fresh && fresh['odata.etag']) program['odata.etag'] = fresh['odata.etag']
         loading.success('Program saved')
+        Router.navigateTo('programs/detail', { query: { uuid } })
       } catch (err) {
         console.error('[ProgramDetail] save program:', err)
         loading.error('Failed to save program')
-      } finally {
         saveEditBtn.isLoading = false
       }
     }
@@ -506,7 +518,7 @@ export default defineRoute(async (config) => {
     [
       { key: 'overview', label: 'Overview', view: overviewTab },
       { key: 'umbrella', label: 'Umbrella View', view: umbrellaTab },
-      { key: 'edit', label: 'Edit', view: editTab },
+      { key: 'edit', label: 'Edit', view: editTab, disabled: !canEditProgram },
     ],
     {
       onTabChangeHandler: (tab) => {

@@ -1247,3 +1247,61 @@ var _spMockData = {
     },
   },
 };
+
+/**
+ * DEV-ONLY test switch: run the mock as another seed user.
+ *
+ * Open the page with ?mockUser=<email> before the hash, e.g.
+ *   index.html?mockUser=mike.brown@example.com#/
+ * The choice is kept in sessionStorage for this browser tab only, so reloads
+ * and in-app navigation keep it. ?mockUser=reset (or closing the tab) goes back
+ * to John Doe. Site group membership (Admins vs Users) follows
+ * _spMockData.groupMembers, so any user other than John Doe is a plain USER.
+ * Without the parameter nothing changes.
+ */
+(function applyMockUser() {
+  var KEY = 'pivot.mockUser';
+  var email = '';
+  try {
+    var requested = new URLSearchParams(location.search).get('mockUser');
+    if (requested === 'reset') {
+      sessionStorage.removeItem(KEY);
+    } else if (requested) {
+      sessionStorage.setItem(KEY, requested.toLowerCase());
+    }
+    email = sessionStorage.getItem(KEY) || '';
+  } catch (err) {
+    console.warn('[sharepointContext] mockUser switch unavailable', err);
+    return;
+  }
+  if (!email || email === _spPageContextInfo.userEmail) return;
+
+  var member = null;
+  var inGroups = [];
+  Object.keys(_spMockData.groupMembers).forEach(function (title) {
+    _spMockData.groupMembers[title].forEach(function (m) {
+      if ((m.Email || '').toLowerCase() === email) {
+        member = m;
+        inGroups.push(title);
+      }
+    });
+  });
+  if (!member) {
+    console.warn('[sharepointContext] mockUser not in any site group, staying John Doe', email);
+    return;
+  }
+
+  _spPageContextInfo.userLoginName = member.LoginName;
+  _spPageContextInfo.userEmail = member.Email;
+  _spPageContextInfo.userDisplayName = member.Title;
+  _spPageContextInfo.userId = member.Id;
+  _spMockData.user = { Id: member.Id, LoginName: member.LoginName, Title: member.Title, Email: member.Email };
+  _spMockData.profile = { DisplayName: member.Title, Email: member.Email };
+  _spMockData.staleUser = { LoginName: member.LoginName, Title: member.Title };
+  // Groups returned for the current user (getuserbyid(n)/groups); the full
+  // site group list stays in _spMockData.groups.
+  _spMockData.userGroups = _spMockData.groups.filter(function (g) {
+    return inGroups.indexOf(g.Title) !== -1;
+  });
+  console.info('[sharepointContext] mock user is', member.Email, '- groups:', inGroups.join(', '));
+})();

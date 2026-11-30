@@ -1,5 +1,5 @@
 import {
-  Container, Text, Button, View, Toast, SystemError
+  Container, Text, Button, View, Toast, Dialog, SystemError
 } from '../../../libs/nofbiz/nofbiz.base.js'
 import { parseXLSX, loadFromFile } from '../../../libs/nofbiz/nofbiz.excelparser.js'
 import { validateImportFile } from './import-validator.js'
@@ -10,6 +10,8 @@ import { LIST_PROJECTS, LIST_PROJECT_UPDATES, P4P_SCOPE_TITLE } from '../../../u
 import { getPlatformMemberOptions } from '../../../utils/members.js'
 
 const CONCURRENCY_LIMIT = 3
+const IMPORT_MAX_FILE_SIZE_MB = 5
+const IMPORT_MAX_FILE_SIZE_BYTES = IMPORT_MAX_FILE_SIZE_MB * 1024 * 1024
 
 // ---------------------------------------------------------------------------
 // Concurrency limiter
@@ -159,6 +161,9 @@ export function createImportTab({ siteApi, defs, scopeItems, existingProjects, e
   // Collected import results for error report
   let importFailedRows = []
 
+  // Last set of pre-import error rows (file-level + row errors) for the error popup
+  let lastErrorRows = []
+
   // -------------------------------------------------------------------------
   // Template download section
   // -------------------------------------------------------------------------
@@ -201,7 +206,7 @@ export function createImportTab({ siteApi, defs, scopeItems, existingProjects, e
   })
 
   const fileHintText = new Text(
-    `Accepts .xlsx files. Max ${IMPORT_MAX_PROJECTS} project rows and ${IMPORT_MAX_UPDATES} update rows.`,
+    `Accepts .xlsx files up to ${IMPORT_MAX_FILE_SIZE_MB} MB.`,
     { type: 'p', class: 'app-import-hint' }
   )
 
@@ -246,6 +251,96 @@ export function createImportTab({ siteApi, defs, scopeItems, existingProjects, e
   const resultArea = new Container([], { class: 'app-import-result-area' })
 
   // -------------------------------------------------------------------------
+  // Error popup Dialog (all-or-nothing rejection)
+  // Lives in the View so the Router mounts it with the tab.
+  // Content is rebuilt via Container .children setter on each open.
+  // -------------------------------------------------------------------------
+
+  const errDialogContentContainer = new Container([], { class: 'app-import-modal-body' })
+  const errDialog = new Dialog({
+    title: 'This file cannot be imported',
+    class: 'app-modal-shell app-modal-shell--wide app-modal-shell--danger',
+    closeOnFocusLoss: false,
+    content: [errDialogContentContainer],
+  })
+
+  /**
+   * Open the error popup with the given error rows.
+   * Sets an onCloseHandler that shows the rejection notice in previewArea.
+   *
+   * @param {Array<{ sheet: string, rowNum: string|number, name: string, status: string, message: string }>} errorRows
+   */
+  function openErrorDialog(errorRows) {
+    lastErrorRows = errorRows
+    const errorCount = errorRows.length
+
+    errDialog.onCloseHandler = () => {
+      const showProblemsBtn = new Button('Show problems', {
+        variant: 'secondary',
+        class: 'app-cap-text-btn',
+        onClickHandler: () => openErrorDialog(lastErrorRows),
+      })
+      previewArea.children = [
+        new Container([
+          new Text(
+            `File rejected: ${errorCount} problem${errorCount !== 1 ? 's' : ''} found.`,
+            { type: 'p', class: 'app-import-rejected-notice' }
+          ),
+          showProblemsBtn,
+        ], { class: 'app-import-rejected-row' }),
+      ]
+    }
+
+    const closeBtn = new Button('Close', {
+      variant: 'secondary',
+      onClickHandler: () => errDialog.close(),
+    })
+
+    const downloadReportBtn = new Button('Download error report', {
+      variant: 'secondary',
+      onClickHandler: async () => {
+        downloadReportBtn.isLoading = true
+        try {
+          await downloadErrorReport(errorRows)
+        } catch (err) {
+          console.error('[ImportTab] downloadErrorReport (popup) failed', err)
+          Toast.error('Could not build error report.')
+        } finally {
+          downloadReportBtn.isLoading = false
+        }
+      },
+    })
+
+    const errorTableRows = errorRows.map(row =>
+      new Container([
+        new Text(row.sheet, { type: 'span', class: 'app-import-td' }),
+        new Text(String(row.rowNum), { type: 'span', class: 'app-import-td app-import-td--narrow' }),
+        new Text(row.name || '', { type: 'span', class: 'app-import-td app-import-td--wide' }),
+        new Text(row.message || '', { type: 'span', class: 'app-import-td app-import-td--issue app-import-td--reason' }),
+      ], { class: 'app-import-tr app-import-tr--4col app-import-row--error' })
+    )
+
+    const headerRow = new Container([
+      new Text('Sheet', { type: 'span', class: 'app-import-th' }),
+      new Text('Row', { type: 'span', class: 'app-import-th app-import-th--narrow' }),
+      new Text('Name', { type: 'span', class: 'app-import-th app-import-th--wide' }),
+      new Text('Reason', { type: 'span', class: 'app-import-th' }),
+    ], { class: 'app-import-tr app-import-tr--4col app-import-tr--head' })
+
+    errDialogContentContainer.children = [
+      new Text(
+        'Nothing was imported. Fix these rows in the Excel file and upload it again.',
+        { type: 'p', class: 'app-import-modal-desc' }
+      ),
+      new Container([
+        new Container([headerRow, ...errorTableRows], { class: 'app-import-table', role: 'table' }),
+      ], { class: 'app-import-table-wrap app-import-modal-table' }),
+      new Container([downloadReportBtn, closeBtn], { class: 'app-modal-actions' }),
+    ]
+    errDialog.open()
+  }
+
+  // -------------------------------------------------------------------------
   // File pick + validate handler
   // -------------------------------------------------------------------------
 
@@ -263,6 +358,16 @@ export function createImportTab({ siteApi, defs, scopeItems, existingProjects, e
     }
 
     if (!fileResult?.file) return
+
+    // File size check before parsing
+    if (fileResult.file.size > IMPORT_MAX_FILE_SIZE_BYTES) {
+      Toast.error(`This file is larger than ${IMPORT_MAX_FILE_SIZE_MB} MB.`)
+      return
+    }
+
+    // Reset previous state
+    previewArea.children = []
+    hideActionRow()
 
     isValidating = true
     pickFileBtn.isLoading = true
@@ -289,12 +394,18 @@ export function createImportTab({ siteApi, defs, scopeItems, existingProjects, e
         return
       }
 
+      // Row count guards: reported as file-level errors in the popup, not as Toast
+      const preFileErrors = []
       if (projectRows.length > IMPORT_MAX_PROJECTS) {
-        loading.error(`Too many project rows (max ${IMPORT_MAX_PROJECTS}). Split the file and import in batches.`)
-        return
+        preFileErrors.push({ sheet: 'Projects', rowNum: '-', name: '', status: 'Error', message: `The Projects sheet has more than ${IMPORT_MAX_PROJECTS} rows. Split it into smaller files.` })
       }
       if (updateRows.length > IMPORT_MAX_UPDATES) {
-        loading.error(`Too many update rows (max ${IMPORT_MAX_UPDATES}). Split the file and import in batches.`)
+        preFileErrors.push({ sheet: 'Updates', rowNum: '-', name: '', status: 'Error', message: `The Updates sheet has more than ${IMPORT_MAX_UPDATES} rows. Split it into smaller files.` })
+      }
+
+      if (preFileErrors.length > 0) {
+        loading.error(`File rejected: ${preFileErrors.length} problem${preFileErrors.length !== 1 ? 's' : ''} found`)
+        openErrorDialog(preFileErrors)
         return
       }
 
@@ -327,8 +438,20 @@ export function createImportTab({ siteApi, defs, scopeItems, existingProjects, e
 
       lastValidation = validation
 
-      const { previewRows, validProjectRows, validUpdateProjectRows, validUpdateRows, hasErrors, createCount, updateCount, unchangedCount } = validation
+      const { previewRows, validProjectRows, validUpdateProjectRows, validUpdateRows, createCount, updateCount, unchangedCount, fileErrors } = validation
       const totalReady = validProjectRows.length + validUpdateProjectRows.length + validUpdateRows.length
+
+      // All-or-nothing: any file-level or row-level error rejects the whole file
+      const allErrorRows = [
+        ...(fileErrors || []),
+        ...previewRows.filter(r => r.status === 'Error'),
+      ]
+
+      if (allErrorRows.length > 0) {
+        loading.error(`File rejected: ${allErrorRows.length} problem${allErrorRows.length !== 1 ? 's' : ''} found`)
+        openErrorDialog(allErrorRows)
+        return
+      }
 
       if (previewRows.length === 0) {
         loading.dismiss()
@@ -339,17 +462,15 @@ export function createImportTab({ siteApi, defs, scopeItems, existingProjects, e
         return
       }
 
+      // Fully valid file: show preview table and import button
       const tableView = buildPreviewTable(previewRows, { createCount, updateCount, unchangedCount })
       previewArea.children = [tableView]
       showActionRow()
 
       if (totalReady === 0) {
         importBtn.isDisabled = true
-        loading.error('No valid rows found. Fix errors in the file and re-upload.')
-      } else if (hasErrors) {
-        importBtn.isDisabled = false
-        importBtn.children = [`Import ${totalReady} valid row${totalReady !== 1 ? 's' : ''} (skipping errors)`]
-        loading.success(`Validation complete: ${totalReady} valid, errors found`)
+        importBtn.children = ['Nothing to import']
+        loading.success('Validation complete: no changes needed')
       } else {
         importBtn.isDisabled = false
         importBtn.children = [`Import ${totalReady} row${totalReady !== 1 ? 's' : ''}`]
@@ -369,6 +490,7 @@ export function createImportTab({ siteApi, defs, scopeItems, existingProjects, e
   retryBtn.setEventHandler('click', () => {
     if (isImporting) return
     lastValidation = null
+    lastErrorRows = []
     previewArea.children = []
     hideActionRow()
     importBtn.isDisabled = true
@@ -540,6 +662,7 @@ export function createImportTab({ siteApi, defs, scopeItems, existingProjects, e
       const newImportBtn = new Button('Import another file', { variant: 'secondary', class: 'app-import-btn' })
       newImportBtn.setEventHandler('click', () => {
         lastValidation = null
+        lastErrorRows = []
         previewArea.children = []
         hideActionRow()
         importBtn.isDisabled = true
@@ -569,6 +692,8 @@ export function createImportTab({ siteApi, defs, scopeItems, existingProjects, e
   // Assemble view
   // -------------------------------------------------------------------------
 
+  // errDialog lives in the View so the Router mounts it with the tab
+  // (a standalone render() before the route exists leaves it detached -- same fix as Scopes tab).
   const view = new View([
     new Container([
       new Text('Import from Excel', { type: 'h2', class: 'app-admin-page-title' }),
@@ -577,6 +702,7 @@ export function createImportTab({ siteApi, defs, scopeItems, existingProjects, e
     templateSection,
     importSection,
     resultArea,
+    errDialog,
   ])
 
   return view

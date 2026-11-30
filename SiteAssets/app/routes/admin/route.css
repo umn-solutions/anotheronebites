@@ -468,3 +468,48 @@
 .app-import-result-area .app-import-section {
   border-left-color: var(--app-success);
 }
+
+/* 4-column table variant used in the error popup (Sheet, Row, Name, Reason) */
+.app-import-tr--4col {
+  grid-template-columns: 6rem 4rem minmax(10rem, 14rem) minmax(12rem, 1fr);
+}
+
+/* Reason column wraps long validation messages */
+.app-import-td--reason {
+  white-space: normal;
+  overflow: visible;
+  color: var(--color-fg-primary);
+}
+
+/* Rejection notice shown after the error dialog is closed */
+.app-import-rejected-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sNudge);
+  margin-top: var(--space-l);
+  flex-wrap: wrap;
+}
+
+.app-import-rejected-notice {
+  font-size: var(--font-size-300);
+  color: var(--color-fg-primary);
+  margin: 0;
+}
+
+/* Error popup modal body */
+.app-import-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-l);
+  padding: 0;
+}
+
+.app-import-modal-desc {
+  font-size: var(--font-size-300);
+  color: var(--color-fg-primary);
+  margin: 0;
+}
+
+.app-import-modal-table {
+  max-height: 20rem;
+}

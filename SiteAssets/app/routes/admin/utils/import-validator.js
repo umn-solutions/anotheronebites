@@ -514,25 +514,27 @@ function validateProjectRow(row, rowNum, ctx) {
   const isContributing = role === 'Contributing'
 
   // Required for all roles
-  if (!['Leading', 'Contributing'].includes(role)) {
+  if (!role) {
+    errors.push('Missing mandatory field: Role')
+  } else if (!['Leading', 'Contributing'].includes(role)) {
     errors.push(`Role must be "Leading" or "Contributing" (got "${role}")`)
   }
-  if (!name) errors.push('Project name is required')
-  if (!category) errors.push('Category is required')
+  if (!name) errors.push('Missing mandatory field: Project name')
+  if (!category) errors.push('Missing mandatory field: Category')
 
   const startDate = normalizeDate(startDateRaw)
   if (!startDate) {
-    errors.push('Start date is required and must be YYYY-MM-DD')
+    errors.push('Missing mandatory field: Start date (must be YYYY-MM-DD)')
   }
 
   if (!status) {
-    errors.push('Status is required')
+    errors.push('Missing mandatory field: Status')
   } else if (!ctx.validStatuses.includes(status)) {
     errors.push(`Status "${status}" is not valid. See Lists sheet.`)
   }
 
   if (!pmScope) {
-    errors.push('PM scope is required')
+    errors.push('Missing mandatory field: PM scope')
   } else if (!ctx.pmScopeOptions.includes(pmScope)) {
     errors.push(`PM scope "${pmScope}" is not recognised. See Lists sheet.`)
   }
@@ -544,16 +546,16 @@ function validateProjectRow(row, rowNum, ctx) {
 
   // Leading-only required fields
   if (isLeading) {
-    if (!pmEmail) errors.push('Project manager email is required for Leading projects')
+    if (!pmEmail) errors.push('Missing mandatory field: Project manager (required for Leading projects)')
     const endDate = normalizeDate(endDateRaw)
-    if (!endDate) errors.push('Expected end date is required for Leading projects (must be YYYY-MM-DD)')
+    if (!endDate) errors.push('Missing mandatory field: Expected end date (required for Leading projects, must be YYYY-MM-DD)')
     if (!accessLevel) {
-      errors.push('Access level is required for Leading projects')
+      errors.push('Missing mandatory field: Access level (required for Leading projects)')
     } else if (!ACCESS_LEVELS.includes(accessLevel)) {
       errors.push(`Access level "${accessLevel}" is not valid. Use: ${ACCESS_LEVELS.join(', ')}`)
     }
     if (!gdpr) {
-      errors.push('GDPR classification is required for Leading projects')
+      errors.push('Missing mandatory field: GDPR classification (required for Leading projects)')
     } else if (!GDPR_CLASSIFICATIONS.includes(gdpr)) {
       errors.push(`GDPR classification "${gdpr}" is not valid. See Lists sheet.`)
     }
@@ -567,7 +569,7 @@ function validateProjectRow(row, rowNum, ctx) {
 
   // Contributing-only required field
   if (isContributing && !p4pPmEmail) {
-    errors.push('P4P PM email is required for Contributing projects')
+    errors.push('Missing mandatory field: P4P PM email (required for Contributing projects)')
   }
 
   // Duplicate title check: existing platform projects
@@ -675,8 +677,8 @@ function validateUpdateRow(row, rowNum, ctx) {
   const description = getField(row, UPDATE_COL.DESCRIPTION)
   const authorEmail = getField(row, UPDATE_COL.AUTHOR)
 
-  if (!projectRef) errors.push('Project (Pivot ID or name) is required')
-  if (!description) errors.push('Description is required')
+  if (!projectRef) errors.push('Missing mandatory field: Project')
+  if (!description) errors.push('Missing mandatory field: Description')
 
   const updateDate = normalizeDate(dateRaw) || new Date().toISOString().split('T')[0]
 
@@ -817,7 +819,7 @@ function resolveProjectRef(ref, ctx) {
  * @param {object[]} opts.existingPrograms - All accessible SP programs
  * @param {Array<{ label: string, value: { email: string, displayName: string } }>} opts.platformMemberOptions
  * @param {{ email: string, displayName: string }} opts.adminIdentity - Uploading admin identity
- * @returns {Promise<{ previewRows, validProjectRows, validUpdateProjectRows, validUpdateRows, hasErrors, createCount, updateCount, unchangedCount }>}
+ * @returns {Promise<{ previewRows, validProjectRows, validUpdateProjectRows, validUpdateRows, hasErrors, createCount, updateCount, unchangedCount, fileErrors }>}
  */
 export async function validateImportFile(opts) {
   const {
@@ -837,12 +839,60 @@ export async function validateImportFile(opts) {
   const validStatuses = rawStatuses.filter(s => s !== PROJECT_STATUS_COMPLETED)
   const pmScopeOptions = scopeItems.map(s => s.Title)
 
+  // ---------------------------------------------------------------------------
+  // Header validation: check mandatory columns exist before row validation
+  // ---------------------------------------------------------------------------
+  const fileErrors = []
+
+  const mandatoryProjectCols = [
+    PROJECT_COL.ROLE,
+    PROJECT_COL.NAME,
+    PROJECT_COL.CATEGORY,
+    PROJECT_COL.START_DATE,
+    PROJECT_COL.STATUS,
+    PROJECT_COL.PM_SCOPE,
+  ]
+  const mandatoryUpdateCols = [
+    UPDATE_COL.PROJECT,
+    UPDATE_COL.DESCRIPTION,
+  ]
+
+  // Skip row validation for a sheet when its headers are missing
+  let projectRowsToValidate = projectRows
+  let updateRowsToValidate = updateRows
+
+  if (projectRows.length > 0) {
+    const firstProjectRow = projectRows[0]
+    const projectKeys = Object.keys(firstProjectRow).map(k => k.trim().toLowerCase())
+    for (const colKey of mandatoryProjectCols) {
+      if (!projectKeys.includes(colKey)) {
+        fileErrors.push({ sheet: 'Projects', rowNum: '-', name: '', status: 'Error', message: `The Projects sheet does not match the Pivot template (missing column: ${colKey})` })
+      }
+    }
+    if (fileErrors.some(e => e.sheet === 'Projects')) {
+      projectRowsToValidate = []
+    }
+  }
+
+  if (updateRows.length > 0) {
+    const firstUpdateRow = updateRows[0]
+    const updateKeys = Object.keys(firstUpdateRow).map(k => k.trim().toLowerCase())
+    for (const colKey of mandatoryUpdateCols) {
+      if (!updateKeys.includes(colKey)) {
+        fileErrors.push({ sheet: 'Updates', rowNum: '-', name: '', status: 'Error', message: `The Updates sheet does not match the Pivot template (missing column: ${colKey})` })
+      }
+    }
+    if (fileErrors.some(e => e.sheet === 'Updates')) {
+      updateRowsToValidate = []
+    }
+  }
+
   const memberMap = buildPlatformMemberMap(platformMemberOptions)
   const p4pMemberEmailSet = buildP4PMemberEmailSet(scopeItems, p4pScopeTitle)
 
   // Collect all unique emails from both sheets for batch resolution
   const allEmails = new Set()
-  for (const row of projectRows) {
+  for (const row of projectRowsToValidate) {
     const emails = [
       getField(row, PROJECT_COL.PM),
       getField(row, PROJECT_COL.P4P_PM),
@@ -853,7 +903,7 @@ export async function validateImportFile(opts) {
     ]
     for (const e of emails) if (e) allEmails.add(e.toLowerCase())
   }
-  for (const row of updateRows) {
+  for (const row of updateRowsToValidate) {
     const e = getField(row, UPDATE_COL.AUTHOR)
     if (e) allEmails.add(e.toLowerCase())
   }
@@ -896,8 +946,8 @@ export async function validateImportFile(opts) {
   let unchangedCount = 0
 
   // Validate project rows
-  for (let i = 0; i < projectRows.length; i++) {
-    const row = projectRows[i]
+  for (let i = 0; i < projectRowsToValidate.length; i++) {
+    const row = projectRowsToValidate[i]
     const rowNum = i + 2 // row 1 = header
     const pivotId = getField(row, PROJECT_COL.PIVOT_ID)
     const role = getField(row, PROJECT_COL.ROLE)
@@ -960,8 +1010,8 @@ export async function validateImportFile(opts) {
   }
 
   // Validate update rows (skip [EXAMPLE] rows)
-  for (let i = 0; i < updateRows.length; i++) {
-    const row = updateRows[i]
+  for (let i = 0; i < updateRowsToValidate.length; i++) {
+    const row = updateRowsToValidate[i]
     const rowNum = i + 2
     const projectRef = getField(row, UPDATE_COL.PROJECT)
     const description = getField(row, UPDATE_COL.DESCRIPTION)
@@ -988,5 +1038,5 @@ export async function validateImportFile(opts) {
     }
   }
 
-  return { previewRows, validProjectRows, validUpdateProjectRows, validUpdateRows, hasErrors, createCount, updateCount, unchangedCount }
+  return { previewRows, validProjectRows, validUpdateProjectRows, validUpdateRows, hasErrors, createCount, updateCount, unchangedCount, fileErrors }
 }
