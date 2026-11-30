@@ -31,16 +31,17 @@ import { loadDefinitions } from '../../../utils/definitions.js'
 import { normalizeAllocation, formatPercent } from '../../../utils/allocations.js'
 import {
   buildBuckets, defaultGranularity, getRangePreset, calcCapacity, isOverAllocated,
+  pivotCapacityByProject,
 } from '../../../utils/capacity-calc.js'
 import { statusClass } from '../../../utils/project-card.js'
 import { Router } from '../../../libs/nofbiz/nofbiz.base.js'
 import {
   createCapacityFilterBar, buildKpiTiles, buildLoadMatrix,
-  buildTopProjectsList, buildAvailabilityList,
+  buildTopProjectsList, buildAvailabilityList, buildSegmentedControl,
 } from '../../../utils/capacity-views.js'
 import { createDemandChart } from '../../../utils/capacity-chart.js'
 
-export function createTeamTab({ siteApi, p4pMembers, onEditAllocation, onAddAllocation }) {
+export function createTeamTab({ siteApi, p4pMembers, onEditAllocation, onAddAllocation, onAddPersonToProject }) {
   // ---- Empty state ----
 
   if (!p4pMembers || p4pMembers.length === 0) {
@@ -193,6 +194,19 @@ export function createTeamTab({ siteApi, p4pMembers, onEditAllocation, onAddAllo
   const kpiContainer = new Container([], {})
   const matrixContainer = new Container([], {})
   const listsContainer = new Container([], {})
+
+  // ---- People | Projects toggle ----
+  // Persists across filter-driven rebuilds.
+
+  let matrixMode = 'people'
+  const modeControl = buildSegmentedControl(
+    [{ label: 'People', value: 'people' }, { label: 'Projects', value: 'projects' }],
+    matrixMode,
+    (val) => {
+      matrixMode = val
+      rebuildDashboard(_lastState || getState())
+    }
+  )
 
   // ---- rebuildDashboard ----
 
@@ -355,16 +369,116 @@ export function createTeamTab({ siteApi, p4pMembers, onEditAllocation, onAddAllo
 
     const matrixUnit = 'percent'
 
+    // ---- Projects mode matrix (People | Projects toggle) ----
+
+    let matrixBody
+    if (matrixMode === 'projects') {
+      // Item 3: exclude projects with 0 FTE in the range (e.g. completed with past allocations)
+      const pivoted = pivotCapacityByProject(result).filter(p => p.rangeFte > 0)
+
+      const projectMatrixRows = pivoted.map(proj => {
+        const subRows = proj.people.map(pp => {
+          const sub = {
+            key: `${proj.uuid}:${pp.email}`,
+            label: pp.displayName,
+            tags: !pp.isP4P ? [{ text: 'Outside P4P', tone: 'info' }] : [],
+            onLabelClick: () => Router.navigateTo('profile', { query: { email: pp.email } }),
+            planned: proj.planned,
+            cells: pp.buckets.map(b => ({ fte: b.avg, over: false, plannedShare: proj.planned ? b.avg : 0 })),
+            avgFte: pp.rangeAvg,
+            unit: 'percent',
+            actions: [],
+          }
+          if (typeof onEditAllocation === 'function') {
+            const existingRows = normalizedAllocs.filter(
+              a => a.projectUUID === proj.uuid && a.email.toLowerCase() === pp.email.toLowerCase()
+            )
+            sub.actions = [{
+              label: 'Edit',
+              onClick: () => onEditAllocation({
+                projectUUID: proj.uuid,
+                person: { email: pp.email, displayName: pp.displayName },
+                existingRows,
+              }),
+            }]
+          }
+          return sub
+        })
+
+        const row = {
+          key: proj.uuid,
+          label: proj.title,
+          tags: [{ text: proj.status, tone: 'default' }],
+          onLabelClick: () => Router.navigateTo('projects/detail', { query: { uuid: proj.uuid } }),
+          planned: proj.planned,
+          cells: proj.buckets.map(b => ({ fte: b.avg, over: false, plannedShare: proj.planned ? b.avg : 0 })),
+          avgFte: proj.rangeFte,
+          unit: 'fte',
+          children: subRows,
+          actions: [],
+        }
+
+        if (typeof onAddPersonToProject === 'function') {
+          const allocsOnProject = normalizedAllocs.filter(a => a.projectUUID === proj.uuid)
+          const p4pOpts = p4pMembers.map(m => ({
+            label: m.displayName,
+            value: { email: m.email, displayName: m.displayName },
+          }))
+          const extraEmails = new Set()
+          const extraOpts = []
+          for (const alloc of allocsOnProject) {
+            const email = alloc.email.toLowerCase()
+            if (!p4pEmailSet.has(email) && !extraEmails.has(email)) {
+              extraEmails.add(email)
+              extraOpts.push({
+                label: alloc.displayName || email,
+                value: { email: alloc.email, displayName: alloc.displayName || email },
+              })
+            }
+          }
+          row.actions = [{
+            label: 'Add person',
+            onClick: () => onAddPersonToProject({
+              projectUUID: proj.uuid,
+              options: [...p4pOpts, ...extraOpts],
+              rowsForEmail: (email) => normalizedAllocs.filter(
+                a => a.projectUUID === proj.uuid && a.email.toLowerCase() === email.toLowerCase()
+              ),
+            }),
+          }]
+        }
+        return row
+      })
+
+      // Item 2: sub-rows in Projects mode are people, not projects
+      matrixBody = buildLoadMatrix({
+        buckets,
+        rows: projectMatrixRows,
+        totalRow: teamTotalRow,
+        unit: 'fte',
+        emptyText: 'No allocations for the selected range and filters.',
+        sortOptions: ['Name', 'Highest load'],
+        initialSort: 'Highest load',
+        childLabel: 'person',
+        childLabelPlural: 'people',
+      })
+    } else {
+      matrixBody = buildLoadMatrix({
+        buckets,
+        rows: matrixRows,
+        totalRow: teamTotalRow,
+        unit: matrixUnit,
+        emptyText: 'No allocations for the selected range and filters.',
+      })
+    }
+
     matrixContainer.children = [
       new Container([
-        new Text('Team load', { type: 'h3', class: 'app-cap-section-heading' }),
-        buildLoadMatrix({
-          buckets,
-          rows: matrixRows,
-          totalRow: teamTotalRow,
-          unit: matrixUnit,
-          emptyText: 'No allocations for the selected range and filters.',
-        }),
+        new Container([
+          new Text('Team load', { type: 'h3', class: 'app-cap-section-heading' }),
+          modeControl.container,
+        ], { class: 'app-cap-section-heading-row' }),
+        matrixBody,
       ], { class: 'app-cap-section' }),
     ]
 

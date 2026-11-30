@@ -23,11 +23,14 @@ const DEFAULT_VIEW = 'tree'
 
 /**
  * @param {object} opts
- * @param {object} opts.treeData      - Root node from buildTreeData
- * @param {function} opts.onNodeClick - Called with node data on navigation click
+ * @param {object} opts.treeData                       - Root node from buildTreeData or buildForestTreeData
+ * @param {function} opts.onNodeClick                  - Called with node data on navigation click
+ * @param {object} [opts.options]                      - Display options
+ * @param {boolean} [opts.options.showCurrentItemLegend=true] - Whether to show the "Current item" legend entry
  * @returns {{ panel: Container, onActivate: function, onDeactivate: function }}
  */
-export function createUmbrellaViews({ treeData, onNodeClick }) {
+export function createUmbrellaViews({ treeData, onNodeClick, options = {} }) {
+  const { showCurrentItemLegend = true } = options
   let activeView    = DEFAULT_VIEW
   let currentResult = null   // { cleanup, fitToView } from active renderer
   let mountEl       = null   // raw DOM element for D3 mount
@@ -147,7 +150,7 @@ export function createUmbrellaViews({ treeData, onNodeClick }) {
   const mountContainer = new Container([], { class: 'app-tree-mount', id: mountId })
 
   // ---- Legend ----
-  const legend = new Container([
+  const legendItems = [
     new Container([
       new Text('', { type: 'span', class: 'app-tree-legend__dot app-tree-legend__dot--program' }),
       new Text('Program', { type: 'span', class: 'app-tree-legend__label' })
@@ -156,11 +159,14 @@ export function createUmbrellaViews({ treeData, onNodeClick }) {
       new Text('', { type: 'span', class: 'app-tree-legend__dot app-tree-legend__dot--project' }),
       new Text('Project', { type: 'span', class: 'app-tree-legend__label' })
     ], { class: 'app-tree-legend__item' }),
-    new Container([
+  ]
+  if (showCurrentItemLegend) {
+    legendItems.push(new Container([
       new Text('', { type: 'span', class: 'app-tree-legend__dot app-tree-legend__dot--current' }),
       new Text('Current item', { type: 'span', class: 'app-tree-legend__label' })
-    ], { class: 'app-tree-legend__item' })
-  ], { class: 'app-tree-legend' })
+    ], { class: 'app-tree-legend__item' }))
+  }
+  const legend = new Container(legendItems, { class: 'app-tree-legend' })
 
   // ---- Toolbar row: controls + legend ----
   const toolbarRow = new Container([controls, legend], { class: 'app-umbrella-toolbar' })

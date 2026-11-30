@@ -39,7 +39,7 @@ import {
 } from './capacity-calc.js'
 import { formatPercent } from './allocations.js'
 import { statusClass } from './project-card.js'
-import { styleAfterRender } from './dynamic-style.js'
+import { styleAfterRender, attrsAfterRender } from './dynamic-style.js'
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -73,7 +73,7 @@ const SORT_OPTIONS = ['Name', 'Highest load', 'Most available']
  * @param {boolean} isSubRowPlanned - true when the whole sub-row is Pipeline
  * @returns {Container}
  */
-function buildBarCell(cell, buckets, ci, isSubRowPlanned) {
+function buildBarCell(cell, buckets, ci, isSubRowPlanned, unit = 'percent') {
   const displayFte = cell.fte
   const isOver = cell.over
   const title = cell.tooltip || (buckets[ci] ? buckets[ci].label : '')
@@ -85,7 +85,7 @@ function buildBarCell(cell, buckets, ci, isSubRowPlanned) {
   const committedFte = Math.max(0, displayFte - plannedFte)
 
   const valueText = displayFte > 0
-    ? new Text(formatPercent(displayFte), {
+    ? new Text(unit === 'fte' ? displayFte.toFixed(2) : formatPercent(displayFte), {
         type: 'span',
         class: 'app-cap-cell-value' + (isOver ? ' app-cap-cell-value--over' : ''),
       })
@@ -113,13 +113,63 @@ function buildBarCell(cell, buckets, ci, isSubRowPlanned) {
 
   // A zero cell stays blank: no number and no empty track, so free time reads as white space.
   const track = displayFte > 0 ? new Container(trackChildren, { class: 'app-cap-cell-track' }) : null
-  return new Container([valueText, track].filter(Boolean), { class: 'app-cap-heat-cell', title })
+  return attrsAfterRender(new Container([valueText, track].filter(Boolean), { class: 'app-cap-heat-cell' }), { title })
 }
 
 /** Bar width as percentage string clamped to [0, 100]. */
 function barWidth(fte, maxFte) {
   if (!maxFte || maxFte <= 0) return '0%'
   return Math.min(100, (fte / maxFte) * 100).toFixed(1) + '%'
+}
+
+// ---------------------------------------------------------------------------
+// buildSegmentedControl
+// ---------------------------------------------------------------------------
+
+/**
+ * Shared segmented control used for Weeks/Months and People/Projects toggles.
+ *
+ * @param {Array<{ label: string, value: string }>} options
+ * @param {string} initialActiveValue
+ * @param {function} onChange - called with the new value when selection changes
+ * @returns {{ container: Container, getValue: () => string, setActive: (value: string) => void }}
+ */
+export function buildSegmentedControl(options, initialActiveValue, onChange) {
+  let activeValue = initialActiveValue
+  const container = new Container([], { class: 'app-cap-granularity' })
+
+  function rebuild() {
+    const btns = options.map(opt => {
+      const isActive = activeValue === opt.value
+      const btn = new Button(opt.label, {
+        class: isActive
+          ? 'app-cap-granularity-btn app-cap-granularity-btn--active'
+          : 'app-cap-granularity-btn',
+      })
+      btn.setEventHandler('click', () => {
+        if (activeValue !== opt.value) {
+          activeValue = opt.value
+          rebuild()
+          onChange(opt.value)
+        }
+      })
+      return btn
+    })
+    container.children = btns
+  }
+
+  rebuild()
+
+  return {
+    container,
+    getValue: () => activeValue,
+    setActive(value) {
+      if (activeValue !== value) {
+        activeValue = value
+        rebuild()
+      }
+    },
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -183,28 +233,14 @@ export function createCapacityFilterBar({
     }
   }
 
-  // ---- Granularity buttons ----
+  // ---- Granularity buttons (via shared buildSegmentedControl) ----
 
-  let granuBtns = []
-  const granuContainer = new Container([], { class: 'app-cap-granularity' })
-
-  function buildGranuBtns() {
-    granuBtns = ['Weeks', 'Months'].map(label => {
-      const val = label === 'Weeks' ? 'week' : 'month'
-      const isActive = currentGranularity === val
-      const btn = new Button(label, {
-        class: isActive ? 'app-cap-granularity-btn app-cap-granularity-btn--active' : 'app-cap-granularity-btn',
-      })
-      btn.setEventHandler('click', () => {
-        currentGranularity = val
-        buildGranuBtns()
-        notifyChange()
-      })
-      return btn
-    })
-    granuContainer.children = granuBtns
-  }
-  buildGranuBtns()
+  const granuControl = buildSegmentedControl(
+    [{ label: 'Weeks', value: 'week' }, { label: 'Months', value: 'month' }],
+    currentGranularity,
+    (val) => { currentGranularity = val; notifyChange() }
+  )
+  const granuContainer = granuControl.container
 
   // ---- Custom date inputs wrapper ----
 
@@ -218,7 +254,7 @@ export function createCapacityFilterBar({
       if (fromField.value && fromField.value > '2000-01-01') {
         currentFrom = fromField.value
         currentGranularity = defaultGranularity(currentFrom, currentTo)
-        buildGranuBtns()
+        granuControl.setActive(currentGranularity)
         notifyChange()
       }
     })
@@ -227,7 +263,7 @@ export function createCapacityFilterBar({
       if (toField.value && toField.value > '2000-01-01') {
         currentTo = toField.value
         currentGranularity = defaultGranularity(currentFrom, currentTo)
-        buildGranuBtns()
+        granuControl.setActive(currentGranularity)
         notifyChange()
       }
     })
@@ -258,7 +294,7 @@ export function createCapacityFilterBar({
       currentFrom = range.from
       currentTo = range.to
       currentGranularity = defaultGranularity(currentFrom, currentTo)
-      buildGranuBtns()
+      granuControl.setActive(currentGranularity)
     }
     rebuildCustomDates()
     notifyChange()
@@ -401,7 +437,10 @@ export function buildLoadMatrix({
   unit = 'percent',
   emptyText = 'No data for the selected range.',
   initialSort = 'Name',
+  sortOptions = SORT_OPTIONS,
   onSortChange,
+  childLabel = 'project',
+  childLabelPlural = childLabel + 's',
 }) {
   let currentSort = initialSort
 
@@ -474,11 +513,11 @@ export function buildLoadMatrix({
         metaChildren.push(new Text('Over allocated', { type: 'span', class: 'app-cap-danger-text' }))
       }
 
-      // Expand toggle in the meta line: "N project(s)" or "Hide projects"
+      // Expand toggle in the meta line: "1 <childLabel>", "N <childLabelPlural>" or "Hide <childLabelPlural>"
       if (hasChildren) {
         const toggleLabel = isExpanded
-          ? 'Hide projects'
-          : (childCount === 1 ? '1 project' : `${childCount} projects`)
+          ? `Hide ${childLabelPlural}`
+          : (childCount === 1 ? `1 ${childLabel}` : `${childCount} ${childLabelPlural}`)
         const toggleBtn = new Button(toggleLabel, {
           variant: 'ghost',
           class: 'app-cap-text-btn',
@@ -507,12 +546,15 @@ export function buildLoadMatrix({
 
       const nameCellContainer = new Container(nameCellChildren, { class: 'app-cap-name-cell' })
 
+      // Per-row unit override: project aggregate rows show FTE, person sub-rows show percent
+      const rowUnit = row.unit || unit
+
       // In-cell bar cells
-      const heatCells = row.cells.map((cell, ci) => buildBarCell(cell, buckets, ci, false))
+      const heatCells = row.cells.map((cell, ci) => buildBarCell(cell, buckets, ci, false, rowUnit))
 
       // Avg cell
       const avgCell = new Container(
-        [new Text(unit === 'fte' ? row.avgFte.toFixed(2) + ' FTE' : formatPercent(row.avgFte), { type: 'span' })],
+        [new Text(rowUnit === 'fte' ? row.avgFte.toFixed(2) + ' FTE' : formatPercent(row.avgFte), { type: 'span' })],
         { class: 'app-cap-avg-cell' }
       )
 
@@ -659,7 +701,7 @@ export function buildLoadMatrix({
   const sortBar = new Container([], { class: 'app-cap-matrix-sort' })
 
   function rebuildSortBar(active) {
-    const sortBtns = SORT_OPTIONS.map(o => {
+    const sortBtns = sortOptions.map(o => {
       const b = new Button(o, {
         class: o === active
           ? 'app-cap-granularity-btn app-cap-granularity-btn--active'
@@ -705,7 +747,7 @@ export function buildLoadMatrix({
  * @param {number} [opts.maxFte] - override max for bar scale; defaults to max in list
  * @returns {Container}
  */
-export function buildTopProjectsList(projects, { limit = 10, onProjectClick, maxFte } = {}) {
+export function buildTopProjectsList(projects, { limit = 10, onProjectClick, maxFte, showStatus = true, detailFn } = {}) {
   const list = projects.slice(0, limit)
   if (list.length === 0) {
     return new Container(
@@ -727,14 +769,22 @@ export function buildTopProjectsList(projects, { limit = 10, onProjectClick, max
         })
       : new Text(proj.title, { type: 'span', class: 'app-cap-bar-name' })
 
-    const statusBadge = new Text(proj.status, { type: 'span', class: statusClass(proj.status) })
-    const fteLabel = new Text((proj.rangeFte).toFixed(2) + ' FTE', { type: 'span', class: 'app-cap-bar-value' })
+    const detailText = typeof detailFn === 'function' ? detailFn(proj) : null
+    const fteLabel = new Text(
+      proj.rangeFte.toFixed(2) + ' FTE' + (detailText ? ' · ' + detailText : ''),
+      { type: 'span', class: 'app-cap-bar-value' }
+    )
+    // Group name + status badge so they form the left side; FTE sits on the right.
+    // This prevents the badge from floating in the middle of a space-between row.
+    const labelRowChildren = (showStatus && proj.status)
+      ? [new Container([nameEl, new Text(proj.status, { type: 'span', class: statusClass(proj.status) })], { class: 'app-cap-bar-label-left' }), fteLabel]
+      : [nameEl, fteLabel]
 
     const fillClass = proj.planned ? 'app-cap-bar-fill app-cap-bar-fill--planned' : 'app-cap-bar-fill'
     const fill = styleAfterRender(new Container([], { class: fillClass }), { width: pct })
 
     return new Container([
-      new Container([nameEl, statusBadge, fteLabel], { class: 'app-cap-bar-label-row' }),
+      new Container(labelRowChildren, { class: 'app-cap-bar-label-row' }),
       new Container([fill], { class: 'app-cap-bar-track' }),
     ], { class: 'app-cap-bar-item' })
   })
@@ -784,4 +834,159 @@ export function buildAvailabilityList(people, { limit = 8, onPersonClick } = {})
   })
 
   return new Container(items, { class: 'app-cap-bar-list' })
+}
+
+// ---------------------------------------------------------------------------
+// buildCrossMatrix
+// ---------------------------------------------------------------------------
+
+/**
+ * People x projects cross-allocation matrix.
+ * Rows = people with any allocation in range (Outside P4P tagged).
+ * Columns = projects sorted by rangeFte descending.
+ * Cell = person's avg percent on that project (blank when zero).
+ * Last column = person's total across projects (percent, with "Over allocated" flag).
+ * Bottom row = project totals in FTE.
+ * First column is sticky; horizontal scroll inside wrapper.
+ *
+ * @param {object} opts
+ * @param {Array} opts.projects - from pivotCapacityByProject(), sorted by rangeFte desc
+ * @param {Array<{ email: string, displayName: string, isP4P: boolean }>} opts.people
+ * @param {function} [opts.onProjectClick] - called with uuid
+ * @param {function} [opts.onPersonClick]  - called with email
+ * @returns {Container}
+ */
+export function buildCrossMatrix({ projects, people, onProjectClick, onPersonClick }) {
+  // 5e: exclude projects with no allocation and people with no allocation in range
+  const activeProjects = projects.filter(p => p.rangeFte > 0)
+
+  // Build lookup: email -> { projectUUID -> rangeAvg } (only positive allocations)
+  const personProjectMap = new Map()
+  for (const proj of activeProjects) {
+    for (const pp of proj.people) {
+      if (pp.rangeAvg <= 0) continue
+      if (!personProjectMap.has(pp.email)) personProjectMap.set(pp.email, new Map())
+      personProjectMap.get(pp.email).set(proj.uuid, pp.rangeAvg)
+    }
+  }
+
+  // Filter people to those with any allocation in active projects
+  const activePeople = people.filter(p => personProjectMap.has(p.email))
+
+  if (!activeProjects.length || !activePeople.length) {
+    return new Container(
+      [new Text('No cross-team data for the selected range.', { type: 'p', class: 'app-cap-empty-text' })],
+      { class: 'app-cap-empty' }
+    )
+  }
+
+  // Sort people by their total allocation desc
+  const sortedPeople = [...activePeople].sort((a, b) => {
+    const aTotal = activeProjects.reduce((sum, p) => sum + (personProjectMap.get(a.email)?.get(p.uuid) || 0), 0)
+    const bTotal = activeProjects.reduce((sum, p) => sum + (personProjectMap.get(b.email)?.get(p.uuid) || 0), 0)
+    return bTotal - aTotal
+  })
+
+  // 5c: bar cell builder for data cells (reuses the same fill classes as buildBarCell)
+  function buildCrossCell(rangeAvg, planned, tooltipText) {
+    if (rangeAvg <= 0) return new Container([], { class: 'app-cross-td app-cross-td--empty' })
+    const rawPlanned = planned ? rangeAvg : 0
+    const committedFte = rangeAvg - rawPlanned
+    const valueText = new Text(formatPercent(rangeAvg), { type: 'span', class: 'app-cross-cell-value' })
+    const committedW = (Math.min(committedFte, 1) * 100).toFixed(1) + '%'
+    const committedFill = styleAfterRender(
+      new Container([], { class: 'app-cap-cell-fill app-cap-cell-fill--committed' }),
+      { width: committedW }
+    )
+    const trackChildren = [committedFill]
+    if (rawPlanned > 0) {
+      const plannedW = (Math.min(rawPlanned, 1) * 100).toFixed(1) + '%'
+      trackChildren.push(styleAfterRender(
+        new Container([], { class: 'app-cap-cell-fill app-cap-cell-fill--planned' }),
+        { width: plannedW }
+      ))
+    }
+    const track = new Container(trackChildren, { class: 'app-cap-cell-track' })
+    return attrsAfterRender(new Container([valueText, track], { class: 'app-cross-td app-cross-td--value' }), { title: tooltipText })
+  }
+
+  // Header row
+  const headerCells = [
+    new Container([], { class: 'app-cross-th app-cross-th--name' }),  // sticky corner
+    ...activeProjects.map(proj => {
+      const isClickable = typeof onProjectClick === 'function'
+      // 5g: explicit aria-label prevents screen readers announcing duplicate button content
+      const nameEl = isClickable
+        ? new Button(proj.title, {
+            variant: 'ghost',
+            class: 'app-cross-th-link app-cap-link',
+            'aria-label': proj.title,
+            onClickHandler: () => onProjectClick(proj.uuid),
+          })
+        : new Text(proj.title, { type: 'span', class: 'app-cross-th-link' })
+      return new Container([nameEl], { class: 'app-cross-th app-cross-th--project' })
+    }),
+    new Container([new Text('Total', { type: 'span' })], { class: 'app-cross-th app-cross-th--total' }),
+  ]
+  const headerRow = new Container(headerCells, { class: 'app-cross-matrix-header' })
+
+  // Person rows
+  const bodyRows = sortedPeople.map(person => {
+    const cells = []
+    let personTotal = 0
+
+    // Sticky name cell
+    const isClickable = typeof onPersonClick === 'function'
+    const nameEl = isClickable
+      ? new Button(person.displayName, {
+          variant: 'ghost',
+          class: 'app-cross-name-link app-cap-link',
+          onClickHandler: () => onPersonClick(person.email),
+        })
+      : new Text(person.displayName, { type: 'span', class: 'app-cross-name-text' })
+    const tags = !person.isP4P
+      ? [new Text('Outside P4P', { type: 'span', class: 'app-cap-tag' })]
+      : []
+    cells.push(new Container([nameEl, ...tags], { class: 'app-cross-td app-cross-td--name' }))
+
+    for (const proj of activeProjects) {
+      const rangeAvg = personProjectMap.get(person.email)?.get(proj.uuid) || 0
+      personTotal += rangeAvg
+      // 5d: title attribute on each cell for hover/accessibility
+      const tooltipText = `${person.displayName} on ${proj.title}: ${formatPercent(rangeAvg)}`
+      cells.push(buildCrossCell(rangeAvg, proj.planned, tooltipText))
+    }
+
+    // Total cell
+    const isOver = parseFloat(personTotal.toFixed(2)) > 1
+    const totalText = personTotal > 0 ? formatPercent(personTotal) : ''
+    const totalChildren = []
+    if (totalText) totalChildren.push(new Text(totalText, { type: 'span', class: 'app-cross-cell-value' + (isOver ? ' app-cap-cell-value--over' : '') }))
+    if (isOver) totalChildren.push(new Text('Over allocated', { type: 'span', class: 'app-cap-danger-text' }))
+    cells.push(new Container(totalChildren, { class: 'app-cross-td app-cross-td--total' + (isOver ? ' app-cross-td--over' : '') }))
+
+    return new Container(cells, { class: 'app-cross-matrix-tr' })
+  })
+
+  // Project totals row (bottom)
+  const totalRowCells = [
+    new Container([new Text('Total', { type: 'span', class: 'app-cap-sort-label' })], { class: 'app-cross-td app-cross-td--name' }),
+    ...activeProjects.map(proj => {
+      const val = proj.rangeFte.toFixed(2) + ' FTE'
+      return new Container(
+        [new Text(val, { type: 'span', class: 'app-cross-cell-value' })],
+        { class: 'app-cross-td' }
+      )
+    }),
+    new Container([], { class: 'app-cross-td app-cross-td--total' }),
+  ]
+  const totalRow = new Container(totalRowCells, { class: 'app-cross-matrix-tr app-cross-total-row' })
+
+  const bodyContainer = new Container([...bodyRows, totalRow], { class: 'app-cross-matrix-body' })
+  const tableContainer = new Container([headerRow, bodyContainer], { class: 'app-cross-matrix-table' })
+  const wrap = styleAfterRender(
+    new Container([tableContainer], { class: 'app-cross-matrix-wrap' }),
+    { '--cross-cols': String(activeProjects.length) }
+  )
+  return wrap
 }

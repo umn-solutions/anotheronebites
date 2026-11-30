@@ -742,7 +742,7 @@
   width: 100%;
 }
 
-/* Avg cell: 12px secondary tabular, right-aligned */
+/* Avg cell: 12px secondary tabular, right-aligned, single line */
 .app-cap-avg-cell {
   display: flex;
   align-items: center;
@@ -751,6 +751,7 @@
   font-size: var(--font-size-200);
   font-variant-numeric: tabular-nums;
   color: var(--color-fg-secondary);
+  white-space: nowrap;
 }
 
 /* Total row */
@@ -900,6 +901,18 @@
   color: var(--color-fg-secondary);
   white-space: nowrap;
   flex-shrink: 0;
+}
+
+/* Left group in a bar list row: name + status badge, flex: 1 so they take available space
+   and the FTE value sits flush right. This prevents the badge from floating in the middle
+   of a space-between row when both name and badge are present. */
+.app-cap-bar-label-left {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  overflow: hidden;
+  flex: 1;
+  min-width: 0;
 }
 
 .app-cap-bar-track {
@@ -1296,5 +1309,200 @@
   flex-direction: column;
   gap: var(--space-sNudge);
   margin-bottom: var(--space-l);
+}
+
+/* ============================================================
+   SECTION HEADING ROW (People | Projects toggle sits here)
+   ============================================================ */
+
+.app-cap-section-heading-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-l);
+  margin-bottom: var(--space-l);
+}
+
+.app-cap-section-heading-row .app-cap-section-heading {
+  margin-bottom: 0;
+}
+
+/* ============================================================
+   CROSS MATRIX (Who works on what)
+   Sticky first column; horizontal scroll inside wrapper.
+   --cross-cols is set via styleAfterRender from buildCrossMatrix.
+   ============================================================ */
+
+.app-cross-matrix-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  margin-bottom: var(--space-xxl);
+}
+
+.app-cross-matrix-table {
+  min-width: max-content;
+}
+
+/* 5f: header cells bottom-align so "Total" aligns with the last line of multi-line project headers */
+.app-cross-matrix-header {
+  display: grid;
+  grid-template-columns:
+    200px
+    repeat(var(--cross-cols, 4), minmax(72px, 1fr))
+    96px;
+  align-items: end;
+}
+
+/* 5a: body rows use default align-items (stretch) so all cells share the row height;
+   border is on the ROW wrapper, not on individual cells, ensuring perfect alignment */
+.app-cross-matrix-tr {
+  display: grid;
+  grid-template-columns:
+    200px
+    repeat(var(--cross-cols, 4), minmax(72px, 1fr))
+    96px;
+  border-bottom: var(--stroke-thin) solid var(--app-border);
+}
+
+.app-cross-th {
+  padding: var(--space-xs) var(--space-sNudge);
+  font-size: var(--font-size-200);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-fg-tertiary);
+  border-bottom: var(--stroke-thin) solid var(--app-border);
+  background: var(--color-bg-subtle);
+}
+
+/* 5b: sticky corner gets highest z-index (3) so project header cells never bleed through */
+.app-cross-th--name {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  background: var(--color-bg-subtle);
+  border-right: var(--stroke-thin) solid var(--app-border);
+}
+
+.app-cross-th--project {
+  overflow: hidden;
+}
+
+/* Two-line clamp for column headers */
+.app-cross-th-link {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: var(--font-size-200);
+  color: var(--color-fg-primary);
+  text-align: left;
+  line-height: 1.3;
+}
+
+/* 5f: Total column header aligns itself to the end of the row (bottom) via align-self;
+   the grid already uses align-items: end so this is a no-op but kept explicit */
+.app-cross-th--total {
+  text-align: right;
+  padding-right: var(--space-l);
+  align-self: end;
+}
+
+.app-cross-td {
+  padding: var(--space-xs) var(--space-sNudge);
+  font-size: var(--font-size-200);
+  font-variant-numeric: tabular-nums;
+  /* no border-bottom here -- border is on the row wrapper (.app-cross-matrix-tr) */
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+/* 5b: sticky name column z-index 2, opaque background, separator border */
+.app-cross-td--name {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background: var(--color-bg-base);
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0;
+  border-right: var(--stroke-thin) solid var(--app-border);
+}
+
+.app-cross-td--total {
+  justify-content: flex-end;
+  padding-right: var(--space-l);
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0;
+}
+
+.app-cross-td--over {
+  background: color-mix(in srgb, var(--color-danger-background) 25%, transparent);
+}
+
+/* Value cells stack the number above the 4px track (a row flex would give the
+   track zero width) */
+.app-cross-td--value {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: var(--space-xxs);
+}
+
+.app-cross-td--empty {
+  /* blank cells stay blank -- no track, no value */
+}
+
+.app-cross-cell-value {
+  font-size: var(--font-size-200);
+  color: var(--color-fg-primary);
+}
+
+.app-cross-name-link,
+.app-cross-name-text {
+  font-size: var(--font-size-300);
+  color: var(--color-fg-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 180px;
+}
+
+.app-cross-total-row .app-cross-td {
+  font-weight: var(--font-weight-semibold);
+  background: var(--color-bg-subtle);
+}
+
+.app-cross-total-row .app-cross-td--name {
+  background: var(--color-bg-subtle);
+}
+
+/* Row hover */
+.app-cross-matrix-tr:hover .app-cross-td {
+  background: var(--color-bg-subtle);
+}
+
+.app-cross-matrix-tr:hover .app-cross-td--name {
+  background: var(--color-bg-subtle);
+}
+
+/* ============================================================
+   GLOBAL OVERVIEW TAB -- proposals list
+   ============================================================ */
+
+.app-overview-proposals-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.app-overview-proposal-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-l);
+  padding: var(--space-sNudge) 0;
+  border-bottom: var(--stroke-thin) solid var(--app-border);
+  flex-wrap: wrap;
 }
 

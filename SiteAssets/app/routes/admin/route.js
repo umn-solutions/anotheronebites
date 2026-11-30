@@ -11,6 +11,7 @@ import { createTeamTab } from './utils/team-tab.js'
 import { createScopesTab } from './utils/scopes-tab.js'
 import { createImportTab } from './utils/import-tab.js'
 import { createPeopleTab } from './utils/people-tab.js'
+import { createOverviewTab } from './utils/overview-tab.js'
 import { createAllocationEditor } from '../../utils/allocation-editor.js'
 import { createProjectPicker } from '../../utils/project-picker.js'
 import { isAllocatableProject } from '../../utils/allocations.js'
@@ -92,7 +93,24 @@ export default defineRoute(async (config) => {
       project,
       person,
       rows: existingRows,
-      onSaved: () => teamTabReload(),
+      onSaved: () => { teamTabReload(); overviewReload() },
+    })
+  }
+
+  // onAddPersonToProject: open editor with a person picker, pre-scoped to a project
+  function onAddPersonToProject({ projectUUID, options, rowsForEmail }) {
+    const project = projectsByUUID.get(projectUUID)
+    if (!project) {
+      Toast.error('Project not found')
+      return
+    }
+    const emptyPerson = { email: '', displayName: '' }
+    editor.open({
+      project,
+      person: emptyPerson,
+      rows: [],
+      onSaved: () => { teamTabReload(); overviewReload() },
+      personPicker: { editable: true, options, rowsForEmail },
     })
   }
 
@@ -109,7 +127,7 @@ export default defineRoute(async (config) => {
           project,
           person,
           rows: existingRows,
-          onSaved: () => teamTabReload(),
+          onSaved: () => { teamTabReload(); overviewReload() },
         })
       },
     })
@@ -121,11 +139,18 @@ export default defineRoute(async (config) => {
     categoryMap: CATEGORY_MAP,
   })
 
+  const {
+    view: overviewView,
+    onDeactivate: overviewOnDeactivate,
+    reload: overviewReload,
+  } = createOverviewTab({ siteApi, allProjects, allPrograms, p4pMembers })
+
   const { view: teamView, onActivate: teamTabOnActivate, reload: teamTabReload } = await createTeamTab({
     siteApi,
     p4pMembers,
     onEditAllocation,
     onAddAllocation,
+    onAddPersonToProject,
   })
   const { view: peopleView, onActivate: peopleTabOnActivate } = await createPeopleTab({
     siteApi,
@@ -152,6 +177,7 @@ export default defineRoute(async (config) => {
   // ------------------------------------------------------------------
 
   const NAV_ITEMS = [
+    { key: 'overview', label: 'Global overview' },
     { key: 'definitions', label: 'Definitions' },
     { key: 'team', label: 'Capacity' },
     { key: 'people', label: 'People' },
@@ -174,7 +200,9 @@ export default defineRoute(async (config) => {
   const navItems = NAV_ITEMS.map(({ key, label }) => {
     const btn = new Button(label, { variant: 'ghost', class: 'app-admin-nav-btn' })
     btn.setEventHandler('click', () => adminSwitcher.setView(key))
-    const item = new Container([btn], { class: 'app-admin-nav-item' })
+    // The first view is shown without a switch, so mark it active up front.
+    const isDefault = key === NAV_ITEMS[0].key
+    const item = new Container([btn], { class: isDefault ? 'app-admin-nav-item app-admin-nav-item--active' : 'app-admin-nav-item' })
     navContainers.set(key, item)
     return item
   })
@@ -189,6 +217,7 @@ export default defineRoute(async (config) => {
 
   const adminSwitcher = new ViewSwitcher(
     [
+      ['overview', overviewView],
       ['definitions', new View([definitionsTabGroup])],
       ['team', teamView],
       ['people', peopleView],
@@ -199,6 +228,8 @@ export default defineRoute(async (config) => {
       containerSelector: '#admin-switcher-target',
       onRefreshHandler: (activeViewName) => {
         setActiveNav(activeViewName)
+        // Overview activation runs from its own View handler (also on first render).
+        if (activeViewName !== 'overview') overviewOnDeactivate()
         if (activeViewName === 'team') teamTabOnActivate()
         if (activeViewName === 'people') peopleTabOnActivate()
         if (activeViewName === 'scopes') scopesTabOnActivate()

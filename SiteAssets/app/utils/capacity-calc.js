@@ -584,3 +584,69 @@ export function calcCapacity({ people, allocations, projectsByUUID, today, bucke
   }
 }
 
+// ---------------------------------------------------------------------------
+// pivotCapacityByProject -- re-pivot calcCapacity result by project
+// ---------------------------------------------------------------------------
+
+/**
+ * Re-pivot a calcCapacity() result from people-centric to project-centric.
+ *
+ * Returns an array sorted by range FTE descending:
+ *   {
+ *     uuid:     string,
+ *     title:    string,
+ *     status:   string,
+ *     planned:  boolean,
+ *     buckets:  Array<{ avg: number }>,   -- sum of all people's FTE on this project
+ *     rangeFte: number,                   -- sum of all people's rangeAvg on this project
+ *     people:   Array<{
+ *       email:       string,
+ *       displayName: string,
+ *       isP4P:       boolean,
+ *       buckets:     Array<{ avg: number }>,  -- this person's FTE on this project
+ *       rangeAvg:    number,
+ *     }>
+ *   }
+ *
+ * Does not re-compute day-level sums: reuses the per-project per-person
+ * buckets already produced by calcCapacity.
+ *
+ * @param {{ people: Array, team: object, projects: Array }} result - from calcCapacity
+ * @returns {Array}
+ */
+export function pivotCapacityByProject(result) {
+  const projectMap = new Map()
+
+  for (const person of result.people) {
+    for (const proj of person.projects) {
+      if (!projectMap.has(proj.uuid)) {
+        projectMap.set(proj.uuid, {
+          uuid: proj.uuid,
+          title: proj.title,
+          status: proj.status,
+          planned: proj.planned,
+          // buckets: start with this person's contribution; more people add their share below
+          buckets: proj.buckets.map(b => ({ avg: b.avg })),
+          rangeFte: proj.rangeAvg,
+          people: [],
+        })
+      } else {
+        const existing = projectMap.get(proj.uuid)
+        for (let i = 0; i < existing.buckets.length; i++) {
+          if (proj.buckets[i]) existing.buckets[i].avg += proj.buckets[i].avg
+        }
+        existing.rangeFte += proj.rangeAvg
+      }
+      projectMap.get(proj.uuid).people.push({
+        email: person.email,
+        displayName: person.displayName,
+        isP4P: person.isP4P,
+        buckets: proj.buckets.map(b => ({ avg: b.avg })),
+        rangeAvg: proj.rangeAvg,
+      })
+    }
+  }
+
+  return [...projectMap.values()].sort((a, b) => b.rangeFte - a.rangeFte)
+}
+

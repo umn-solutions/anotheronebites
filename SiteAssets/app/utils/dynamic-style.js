@@ -18,12 +18,37 @@
  * @returns {T} the same component, for inline use
  */
 export function styleAfterRender(component, styles) {
-  // Some targets live in lazily-rendered tabs, so the element may not be mounted
-  // on the first tick. Retry on a short backoff before giving up.
+  return afterRender(component, el => {
+    for (const key in styles) el.style.setProperty(key, styles[key])
+  })
+}
+
+/**
+ * Set DOM attributes (e.g. `title`) once the component is mounted. SPARC
+ * Container drops unknown props such as `title`, so hover text on plain
+ * containers has to be applied this way. Empty values are skipped.
+ *
+ * @template T
+ * @param {T} component - a SPARC component (Container, Text, ...)
+ * @param {Record<string, string>} attrs - attribute/value pairs
+ * @returns {T} the same component, for inline use
+ */
+export function attrsAfterRender(component, attrs) {
+  return afterRender(component, el => {
+    for (const key in attrs) {
+      if (attrs[key]) el.setAttribute(key, attrs[key])
+    }
+  })
+}
+
+// Runs `fn(el)` once the component's element exists. Some targets live in
+// lazily-rendered tabs, so the element may not be mounted on the first tick:
+// retry on a short backoff before giving up.
+function afterRender(component, fn) {
   const apply = (remaining) => {
     const el = component && component.instance && component.instance[0]
     if (el) {
-      for (const key in styles) el.style.setProperty(key, styles[key])
+      fn(el)
       return
     }
     if (remaining > 0) setTimeout(() => apply(remaining - 1), 60)

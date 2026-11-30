@@ -45,15 +45,21 @@ function hasLinkedParent(node, uuid) {
   return node.LinkedPrograms.split(';').some(id => id.trim() === uuid)
 }
 
-export function buildTreeData(currentNode, allNodes) {
-  const countDirectChildren = uuid => allNodes.filter(n => hasLinkedParent(n, uuid)).length
+// ---------------------------------------------------------------------------
+// Module-level helpers reused by both buildTreeData and buildForestTreeData
+// ---------------------------------------------------------------------------
 
-  const toNode = (item, isCurrent = false, nodeChildren = []) => ({
+function _countDirectChildren(uuid, allNodes) {
+  return allNodes.filter(n => hasLinkedParent(n, uuid)).length
+}
+
+function _toNode(item, allNodes, isCurrent = false, nodeChildren = []) {
+  return {
     id: item.UUID,
     title: item.Title,
     type: item._type || 'project',
     status: item.Status || '',
-    childCount: countDirectChildren(item.UUID),
+    childCount: _countDirectChildren(item.UUID, allNodes),
     isCurrent,
     children: nodeChildren,
     meta: {
@@ -63,19 +69,21 @@ export function buildTreeData(currentNode, allNodes) {
       start: item.StartDate || '',
       end: item.ExpectedEndDate || ''
     }
-  })
-
-  function buildDown(node, depth, visited) {
-    if (depth <= 0) return toNode(node)
-    const nextVisited = new Set(visited)
-    nextVisited.add(node.UUID)
-    const kids = allNodes.filter(n => hasLinkedParent(n, node.UUID) && !nextVisited.has(n.UUID))
-    return toNode(node, false, kids.map(c => buildDown(c, depth - 1, nextVisited)))
   }
+}
 
+function _buildDown(node, depth, visited, allNodes) {
+  if (depth <= 0) return _toNode(node, allNodes)
+  const nextVisited = new Set(visited)
+  nextVisited.add(node.UUID)
+  const kids = allNodes.filter(n => hasLinkedParent(n, node.UUID) && !nextVisited.has(n.UUID))
+  return _toNode(node, allNodes, false, kids.map(c => _buildDown(c, depth - 1, nextVisited, allNodes)))
+}
+
+export function buildTreeData(currentNode, allNodes) {
   const ancestorVisited = new Set([currentNode.UUID])
   const kidsOfCurrent = allNodes.filter(n => hasLinkedParent(n, currentNode.UUID) && !ancestorVisited.has(n.UUID))
-  let subtree = toNode(currentNode, true, kidsOfCurrent.map(c => buildDown(c, MAX_LEVELS_DOWN - 1, ancestorVisited)))
+  let subtree = _toNode(currentNode, allNodes, true, kidsOfCurrent.map(c => _buildDown(c, MAX_LEVELS_DOWN - 1, ancestorVisited, allNodes)))
 
   let node = currentNode
   const upVisited = new Set([currentNode.UUID])
@@ -87,13 +95,46 @@ export function buildTreeData(currentNode, allNodes) {
     if (!parent || upVisited.has(parent.UUID)) break
     upVisited.add(parent.UUID)
     const siblings = allNodes.filter(n => hasLinkedParent(n, parent.UUID) && n.UUID !== node.UUID)
-    subtree = toNode(parent, false, [
-      ...siblings.map(s => toNode(s)),
+    subtree = _toNode(parent, allNodes, false, [
+      ...siblings.map(s => _toNode(s, allNodes)),
       subtree
     ])
     node = parent
   }
   return subtree
+}
+
+/**
+ * Build a synthetic forest root containing all items that have no resolvable
+ * parent in allNodes. Used by the global overview umbrella view.
+ *
+ * Returns a node with type 'root'. The three renderers treat root nodes as
+ * non-clickable, non-navigable header nodes with no hover card.
+ *
+ * @param {Array} allNodes - all items (projects + programs), each tagged with ._type
+ * @returns {object} synthetic root node
+ */
+export function buildForestTreeData(allNodes) {
+  const uuidSet = new Set(allNodes.map(n => n.UUID).filter(Boolean))
+  const roots = allNodes.filter(n => {
+    if (!n.UUID) return false
+    const parentUUID = (n.LinkedPrograms || '')
+      .split(';')
+      .map(s => s.trim())
+      .find(id => id && uuidSet.has(id)) || ''
+    return !parentUUID
+  })
+  const children = roots.map(n => _buildDown(n, MAX_LEVELS_DOWN, new Set(), allNodes))
+  return {
+    id: '__forest_root__',
+    title: 'All programs and projects',
+    type: 'root',
+    status: '',
+    childCount: roots.length,
+    isCurrent: false,
+    children,
+    meta: { person: '', personRole: '', category: '', start: '', end: '' }
+  }
 }
 
 // ===========================================================================
@@ -122,6 +163,7 @@ function createHoverCard(hostEl) {
   }
 
   function show(cx, cy, item) {
+    if (!item || item.type === 'root') return  // root has no hover card
     clearTimeout(timer)
     timer = setTimeout(() => {
       const isProgram = item.type === 'program'
@@ -183,9 +225,9 @@ const LEVEL_GAP    = 72
 const STUB_H       = 28
 const TEXT_PAD     = 10
 
-function makeBlockNode(leaves) {
+function makeBlockNode(leaves, expanded = false, parentId = null) {
   const capCells = COMPACT_COLS * COMPACT_MAX_ROWS
-  const shown    = leaves.length > capCells ? leaves.slice(0, capCells - 1) : leaves
+  const shown    = expanded ? leaves : (leaves.length > capCells ? leaves.slice(0, capCells - 1) : leaves)
   const overflow = leaves.length - shown.length
   const totalCells = shown.length + (overflow > 0 ? 1 : 0)
   const cols = Math.min(COMPACT_COLS, totalCells)
@@ -193,13 +235,14 @@ function makeBlockNode(leaves) {
   return {
     kind: 'block',
     leaves, shown, overflow,
+    parentId,
     w: BLOCK_PAD * 2 + cols * COMPACT_W + (cols - 1) * BLOCK_GAP,
     h: BLOCK_PAD + BLOCK_HEADER + rows * COMPACT_H + (rows - 1) * BLOCK_GAP,
     children: []
   }
 }
 
-function makeDisplayNode(it, collapsed) {
+function makeDisplayNode(it, collapsed, expandedBlocks) {
   const hasKids    = it.children.length > 0
   const isCollapsed = collapsed.has(it.id)
 
@@ -216,10 +259,11 @@ function makeDisplayNode(it, collapsed) {
   const branches = kids.filter(c => c.children.length > 0 || c.isCurrent)
 
   if (kids.length > COMPACT_THRESHOLD && leaves.length >= 2) {
+    const blockExpanded = expandedBlocks.has(it.id)
     return {
       kind: 'item', item: it,
       w: CARD_W, h: CARD_H,
-      children: [makeBlockNode(leaves), ...branches.map(b => makeDisplayNode(b, collapsed))],
+      children: [makeBlockNode(leaves, blockExpanded, it.id), ...branches.map(b => makeDisplayNode(b, collapsed, expandedBlocks))],
       toggle: { count: kids.length, collapsed: false }
     }
   }
@@ -227,7 +271,7 @@ function makeDisplayNode(it, collapsed) {
   return {
     kind: 'item', item: it,
     w: CARD_W, h: CARD_H,
-    children: kids.map(c => makeDisplayNode(c, collapsed)),
+    children: kids.map(c => makeDisplayNode(c, collapsed, expandedBlocks)),
     toggle: kids.length ? { count: kids.length, collapsed: false } : null
   }
 }
@@ -250,6 +294,7 @@ function layoutCompact(displayRoot) {
 
 export function renderCompactOrgChart(mountEl, treeData, onNodeClick, hoverHost) {
   const collapsed = new Set()
+  const expandedBlocks = new Set()  // parent node IDs whose "+N more" block is fully expanded
   let currentTransform = d3.zoomIdentity
   let zoomRef  = null
   let svgRef   = null
@@ -341,6 +386,30 @@ export function renderCompactOrgChart(mountEl, treeData, onNodeClick, hoverHost)
         .attr('class', 'app-svg-text-brand')
         .attr('font-size', '13px').attr('font-weight', '600')
         .text(`+${disp.overflow} more`)
+      // Make the overflow cell clickable to expand the block
+      if (disp.parentId != null) {
+        mg.style('cursor', 'pointer')
+          .attr('role', 'button')
+          .attr('tabindex', '0')
+          .attr('aria-label', `Show ${disp.overflow} more items`)
+          .on('click', event => {
+            event.stopPropagation()
+            expandedBlocks.add(disp.parentId)
+            const saved = currentTransform
+            render()
+            if (zoomRef && svgRef) d3.select(svgRef).call(zoomRef.transform, saved)
+          })
+          .on('keydown', event => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault()
+              event.stopPropagation()
+              expandedBlocks.add(disp.parentId)
+              const saved = currentTransform
+              render()
+              if (zoomRef && svgRef) d3.select(svgRef).call(zoomRef.transform, saved)
+            }
+          })
+      }
     }
   }
 
@@ -348,7 +417,7 @@ export function renderCompactOrgChart(mountEl, treeData, onNodeClick, hoverHost)
     const prevTransform = currentTransform
     while (mountEl.firstChild) mountEl.removeChild(mountEl.firstChild)
 
-    const displayRoot = makeDisplayNode(treeData, collapsed)
+    const displayRoot = makeDisplayNode(treeData, collapsed, expandedBlocks)
     const layoutRoot  = layoutCompact(displayRoot)
 
     let minX = Infinity, maxX = -Infinity, maxY = 0
@@ -414,6 +483,24 @@ export function renderCompactOrgChart(mountEl, treeData, onNodeClick, hoverHost)
 
       const it        = disp.item
       const isProgram = it.type === 'program'
+
+      // Root node: non-navigable header; no card, no click, no hover card
+      if (it.type === 'root') {
+        const rootG = nodesG.append('g')
+          .attr('class', 'app-compact-node')
+          .attr('transform', `translate(${nx},${ny})`)
+        rootG.append('rect')
+          .attr('width', CARD_W).attr('height', CARD_H)
+          .attr('rx', 4).attr('ry', 4)
+          .attr('class', 'app-svg-fill-subtle app-svg-stroke-subtle')
+          .attr('stroke-width', 1)
+        rootG.append('text')
+          .attr('x', TEXT_PAD).attr('y', 33)
+          .attr('class', 'app-svg-text-tertiary')
+          .attr('font-size', '14px')
+          .text(charClip(it.title, CARD_W - TEXT_PAD * 2))
+        return
+      }
 
       const nodeG = nodesG.append('g')
         .attr('class', 'app-compact-node')
@@ -527,7 +614,9 @@ export function renderCompactOrgChart(mountEl, treeData, onNodeClick, hoverHost)
   }
 
   function fitToView() {
-    if (!svgRef || !zoomRef || !bounds) return
+    // The deferred first fit can run after a re-render replaced this SVG; d3.zoom
+    // cannot measure a detached SVG (relative width), so skip it.
+    if (!svgRef || !svgRef.isConnected || !zoomRef || !bounds) return
     const mountW = svgRef.clientWidth || mountEl.clientWidth || 800
     const mountH = parseInt(svgRef.getAttribute('height')) || 400
     const { x0, y0, x1, y1 } = bounds
@@ -632,14 +721,14 @@ export function renderBubbleViz(mountEl, treeData, onNodeClick, hoverHost) {
         event.stopPropagation()
         hover.hide()
         if (d === focus) {
-          // Clicked focused: navigate to it
-          if (!d.data.isCurrent) onNodeClick(d.data)
+          // Clicked focused: navigate to it (but not for root or current item)
+          if (!d.data.isCurrent && d.data.type !== 'root') onNodeClick(d.data)
           return
         }
         if (d.parent === focus) {
           if (!d.children) {
-            // Leaf child of focus: navigate
-            if (!d.data.isCurrent) onNodeClick(d.data)
+            // Leaf child of focus: navigate (but not root)
+            if (!d.data.isCurrent && d.data.type !== 'root') onNodeClick(d.data)
           } else {
             // Container child: zoom in to it
             zoomToFocus(d)
@@ -818,6 +907,55 @@ export function renderIndentedTree(mountEl, treeData, onNodeClick, hoverHost) {
       const isCollapsed = collapsed.has(it.id)
 
       const rowG = svg.append('g').attr('transform', `translate(0,${y})`)
+
+      // Root node: simple non-interactive header row
+      if (it.type === 'root') {
+        rowG.append('rect')
+          .attr('width', totalW).attr('height', INDENT_ROW_H)
+          .attr('class', 'app-svg-fill-subtle')
+          .attr('rx', 3)
+        const maxTitleWRoot = treeAreaW - indentX - INDENT_TITLE_X - 12
+        rowG.append('text')
+          .attr('x', indentX + INDENT_TITLE_X)
+          .attr('y', INDENT_ROW_H / 2 + 4.5)
+          .attr('class', 'app-svg-text-tertiary')
+          .attr('font-size', '13px')
+          .text(charClip(it.title, maxTitleWRoot))
+        // Collapse/expand toggle for root (it has children)
+        if (hasKids) {
+          const toggleGR = rowG.append('g')
+            .attr('transform', `translate(${indentX + INDENT_TOGGLE_X - 6},${INDENT_ROW_H / 2 - 6})`)
+            .style('cursor', 'pointer')
+            .attr('role', 'button')
+            .attr('tabindex', '0')
+            .attr('aria-label', isCollapsed ? 'Expand' : 'Collapse')
+          const doToggleR = event => {
+            event.stopPropagation()
+            hover.hide()
+            if (collapsed.has(it.id)) collapsed.delete(it.id)
+            else collapsed.add(it.id)
+            render()
+          }
+          toggleGR.on('click', doToggleR)
+            .on('keydown', event => {
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault()
+                doToggleR(event)
+              }
+            })
+          toggleGR.append('rect')
+            .attr('width', 12).attr('height', 12).attr('rx', 2).attr('ry', 2)
+            .attr('class', 'app-svg-fill-base app-svg-stroke-strong')
+            .attr('stroke-width', 1)
+          toggleGR.append('text')
+            .attr('x', 6).attr('y', 9.5)
+            .attr('text-anchor', 'middle')
+            .attr('class', 'app-svg-text-muted')
+            .attr('font-size', '10px').attr('font-weight', '600')
+            .text(isCollapsed ? '+' : '-')
+        }
+        return
+      }
 
       // Row background (mutable for hover/focus states)
       const currentBgClass = it.isCurrent
