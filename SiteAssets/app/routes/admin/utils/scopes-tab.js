@@ -213,23 +213,21 @@ export function createScopesTab({ listApi, scopeItems, memberOptions = [], siteA
       if (filtered.length === 0 && filter) {
         const clearBtn = new Button('Clear filter', {
           variant: 'secondary',
+          class: 'app-cap-text-btn',
           onClickHandler: () => { filterField.value = '' },
         })
         return [
           new Container([
-            new Text('No members match', { type: 'p', class: 'app-empty-state__heading' }),
+            new Text(`No members match "${filter}".`, { type: 'span', class: 'app-scope-empty' }),
             clearBtn,
-          ], { class: 'app-empty-state app-empty-state--compact' }),
+          ], { class: 'app-scope-empty-row' }),
         ]
       }
       if (filtered.length === 0) {
         return [
-          new Container([
-            new Text('No members yet', { type: 'p', class: 'app-empty-state__heading' }),
-            new Text('Use Add a member above to add people from the platform groups.', {
-              type: 'p', class: 'app-empty-state__desc',
-            }),
-          ], { class: 'app-empty-state app-empty-state--compact' }),
+          new Text('No members yet. Use Add a member to add people from the platform groups.', {
+            type: 'p', class: 'app-scope-empty',
+          }),
         ]
       }
 
@@ -239,7 +237,7 @@ export function createScopesTab({ listApi, scopeItems, memberOptions = [], siteA
       return sorted.map(member => {
         const removeBtn = new Button('Remove', {
           variant: 'secondary',
-          class: 'app-btn-danger-outline app-btn-danger-outline--row',
+          class: 'app-cap-text-btn app-scope-row-action',
           onClickHandler: () => {
             openConfirmDialog({
               heading: `Remove ${member.displayName || member.email} from ${currentRow.Title}?`,
@@ -371,7 +369,7 @@ export function createScopesTab({ listApi, scopeItems, memberOptions = [], siteA
     } else {
       cardHeaderRight = new Button('Disable', {
         variant: 'secondary',
-        class: 'app-admin-disable-btn',
+        class: 'app-cap-text-btn',
         onClickHandler: () => {
           openConfirmDialog({
             heading: `Disable ${currentRow.Title}?`,
@@ -410,7 +408,7 @@ export function createScopesTab({ listApi, scopeItems, memberOptions = [], siteA
       const countLabel = `${memberCount} ${memberCount === 1 ? 'member' : 'members'}`
       const enableBtn = new Button('Enable', {
         variant: 'secondary',
-        class: 'app-admin-enable-btn',
+        class: 'app-cap-text-btn',
         onClickHandler: async () => {
           enableBtn.isLoading = true
           const loading = Toast.loading('Enabling scope...')

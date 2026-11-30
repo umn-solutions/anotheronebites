@@ -18,7 +18,7 @@
 
 import {
   View, Container, Text, Button, Toast, Router,
-  FormField, TextInput, ComboBox, CheckBox, Dialog,
+  FormField, TextInput, ComboBox, CheckBox, Dialog, FieldLabel,
 } from '../../../libs/nofbiz/nofbiz.base.js'
 import {
   LIST_PROJECTS, LIST_ALLOCATIONS, LIST_SCOPES,
@@ -124,7 +124,7 @@ function buildPersonRow({
 
   const editScopesBtn = new Button('Edit scopes', {
     variant: 'secondary',
-    class: 'app-people-edit-scopes-btn',
+    class: 'app-cap-text-btn app-people-edit-scopes-btn',
     onClickHandler: () => onEditScopes(person),
   })
 
@@ -244,7 +244,8 @@ export async function createPeopleTab({ siteApi, scopeItems, p4pMembers, editor,
       const isMember = members.some(m => (m.email || '').toLowerCase() === personEmailLower)
       const field = new FormField({ value: isMember })
       editScopesCheckFields[scope.Id] = { field, scope }
-      return new CheckBox(field, { label: scope.Title })
+      // The bundled CheckBox has no label prop; FieldLabel supplies the label.
+      return new FieldLabel(scope.Title, new CheckBox(field, {}), { position: 'right', class: 'app-scopes-checklist-item' })
     })
 
     editScopesBodyContainer.children = checkBoxRows

@@ -125,14 +125,16 @@
 /* Capacity tab styles are in css/capacity.css (loaded globally) */
 
 /* ---------- Scopes Tab ---------- */
+/* Quiet one-surface layout (ui-conventions "Visual language"): each scope is a
+   heading plus whitespace, members are hairline rows, row actions are text
+   buttons. No boxed cards, no italic, no uppercase labels. */
 
-/* Page-level header: title+desc left, New scope button right */
 .app-scope-tab-header {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  margin-bottom: var(--space-l);
   gap: var(--space-l);
+  margin-bottom: var(--space-xxl);
 }
 
 .app-scope-tab-header-left {
@@ -143,37 +145,33 @@
 .app-scope-tab-desc {
   font-size: var(--font-size-300);
   color: var(--app-text-muted);
-  margin-top: var(--space-xs);
-  margin-bottom: 0;
+  margin: var(--space-xs) 0 0;
 }
 
 .app-scopes-list {
   display: flex;
   flex-direction: column;
+  gap: var(--space-xxxl);
+}
+
+/* One scope: a section, not a box */
+.app-scope-card {
+  display: flex;
+  flex-direction: column;
   gap: var(--space-l);
 }
 
-.app-scope-card {
-  background: var(--app-surface-base);
-  border: var(--stroke-thin) solid var(--app-border);
-  border-radius: var(--app-card-radius);
-  box-shadow: var(--app-card-shadow);
-  padding: var(--space-l);
-}
-
-/* Card header: name+count on left, action (disable/p4p note) on right */
 .app-scope-card-header {
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
-  margin-bottom: var(--space-l);
-  gap: var(--space-sNudge);
+  align-items: baseline;
+  gap: var(--space-l);
 }
 
 .app-scope-card-header-left {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-xs);
+  align-items: baseline;
+  gap: var(--space-sNudge);
   min-width: 0;
 }
 
@@ -189,52 +187,44 @@
 
 .app-scope-member-count {
   font-size: var(--font-size-200);
-  color: var(--app-text-muted);
+  color: var(--color-fg-secondary);
+  font-variant-numeric: tabular-nums;
 }
 
 .app-scope-p4p-note {
   font-size: var(--font-size-200);
-  color: var(--app-text-muted);
-  font-style: italic;
+  color: var(--color-fg-secondary);
   flex-shrink: 0;
-  max-width: 20rem;
-  text-align: right;
 }
 
-/* Toolbar: filter input + add combo */
+/* Filter + add member, side by side at a readable width */
 .app-scope-card-toolbar {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-sNudge);
   align-items: flex-start;
-  margin-bottom: var(--space-l);
 }
 
-.app-scope-card-toolbar .nofbiz__textinput {
-  flex: 1;
+.app-scope-card-toolbar > * {
+  flex: 0 1 20rem;
+  min-width: 12rem;
 }
 
-.app-scope-card-toolbar .nofbiz__combobox {
-  flex: 1;
-}
-
-/* Scrollable member list */
 .app-scope-member-list {
   display: flex;
   flex-direction: column;
-  gap: var(--space-xs);
-  max-height: 20rem;
+  max-height: 24rem;
   overflow-y: auto;
+  border-top: var(--stroke-thin) solid var(--color-stroke-subtle);
 }
 
-/* Each member row: identity block + remove button */
 .app-scope-member-row {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: var(--space-sNudge);
-  padding: var(--space-sNudge) var(--space-l);
-  border-radius: var(--radius-md);
-  background: var(--app-surface-raised);
+  padding: var(--space-sNudge) 0;
+  border-bottom: var(--stroke-thin) solid var(--color-stroke-subtle);
 }
 
 .app-scope-member-row .app-people-row-identity {
@@ -242,51 +232,73 @@
   min-width: 0;
 }
 
-/* Compact empty state inside a card */
-.app-empty-state--compact {
-  padding: var(--space-l) 0;
+/* Remove appears on row hover or keyboard focus */
+.app-scope-row-action {
+  opacity: 0;
+  transition: opacity var(--app-transition-fast);
 }
 
-/* Disabled scopes section */
+.app-scope-member-row:hover .app-scope-row-action,
+.app-scope-member-row:focus-within .app-scope-row-action {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .app-scope-row-action {
+    opacity: 1;
+  }
+}
+
+.app-scope-empty-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sNudge);
+  padding: var(--space-sNudge) 0;
+}
+
+.app-scope-empty {
+  font-size: var(--font-size-300);
+  color: var(--color-fg-secondary);
+  margin: 0;
+  padding: var(--space-sNudge) 0;
+}
+
+/* Disabled scopes: heading plus hairline rows */
 .app-scope-disabled-section {
-  margin-top: var(--space-l);
-  padding-top: var(--space-l);
-  border-top: var(--stroke-thin) solid var(--app-border);
+  display: flex;
+  flex-direction: column;
+  margin-top: var(--space-xxxl);
 }
 
 .app-scope-disabled-heading {
-  font-size: var(--font-size-200);
+  font-size: var(--font-size-400);
   font-weight: var(--font-weight-semibold);
-  color: var(--app-text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  margin-bottom: var(--space-sNudge);
+  color: var(--color-fg-primary);
+  margin: 0 0 var(--space-sNudge);
 }
 
 .app-scope-disabled-row {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: var(--space-sNudge) var(--space-l);
-  border-radius: var(--radius-md);
-  background: var(--app-surface-raised);
-  margin-bottom: var(--space-xs);
+  padding: var(--space-sNudge) 0;
+  border-bottom: var(--stroke-thin) solid var(--color-stroke-subtle);
 }
 
 .app-scope-disabled-name-group {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: var(--space-sNudge);
 }
 
 .app-scope-disabled-name {
   font-size: var(--font-size-300);
-  color: var(--app-text-muted);
+  color: var(--color-fg-secondary);
 }
 
 .app-scope-disabled-count {
   font-size: var(--font-size-200);
-  color: var(--app-text-muted);
+  color: var(--color-fg-tertiary);
 }
 
 /* Shared confirm dialog body heading */

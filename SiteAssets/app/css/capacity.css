@@ -1297,3 +1297,23 @@
   gap: var(--space-sNudge);
   margin-bottom: var(--space-l);
 }
+
+/* FieldLabel stretches its component to 100%; keep the checkbox box-sized */
+.app-scopes-checklist-item .nofbiz__fieldlabel__wrapper {
+  align-items: center;
+  gap: var(--space-sNudge);
+}
+
+.app-scopes-checklist-item .nofbiz__fieldlabel__component-container {
+  flex: none;
+  width: auto;
+}
+
+.app-scopes-checklist-item .nofbiz__fieldlabel__component-container > .nofbiz__checkbox {
+  width: 1.25em;
+}
+
+.app-scopes-checklist-item .nofbiz__fieldlabel__label-text {
+  font-size: var(--font-size-300);
+  color: var(--color-fg-primary);
+}
