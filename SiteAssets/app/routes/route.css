@@ -186,7 +186,7 @@
 .app-home-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
+  gap: var(--space-xl);
   align-content: start;
 }
 
@@ -199,16 +199,32 @@
 }
 
 /* ---------- Result card ----------
-   Flat hairline card. The item kind (project green, program blue,
-   proposal grey) is a small square before the kind word, set through
-   --app-result-kind on the modifier class. Facts are plain text, no pills. */
+   Flat hairline card. The item kind shows as a tinted band across the top
+   (project green, program blue, proposal grey) holding the kind word and
+   the umbrella. Kind colours live on the modifier classes; the band wash is
+   10% of the kind colour so all three read at the same strength.
+   Facts are plain text, no pills. */
+
+.app-result-card--project {
+  --app-result-kind: var(--app-primary);
+  --app-result-kind-fg: var(--app-primary-active);
+}
+.app-result-card--program {
+  --app-result-kind: var(--app-accent-blue);
+  --app-result-kind-fg: var(--color-info-hover);
+}
+.app-result-card--proposal {
+  --app-result-kind: var(--color-fg-tertiary);
+  --app-result-kind-fg: var(--app-fg-muted);
+}
 
 .app-result-card.nofbiz__card {
   margin: 0;
-  padding: var(--space-l) var(--space-l) var(--space-mNudge);
-  gap: var(--space-s);
+  padding: 0;
+  gap: 0;
   place-items: stretch;
   place-content: stretch;
+  overflow: hidden;
   background: var(--app-bg-surface);
   border: var(--stroke-thin) solid var(--app-border);
   border-radius: var(--app-card-radius);
@@ -225,48 +241,24 @@
   box-shadow: var(--app-card-shadow);
 }
 
-.app-result-card--project  { --app-result-kind: var(--app-primary); }
-.app-result-card--program  { --app-result-kind: var(--app-accent-blue); }
-.app-result-card--proposal { --app-result-kind: var(--color-fg-tertiary); }
-
-/* Row 1: kind + umbrella on the left, status badge on the right */
-.app-result-card__header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--space-m);
-  min-height: 22px;
-}
-
-.app-result-card__header .app-status-badge {
-  flex-shrink: 0;
-}
-
-.app-result-card__lineage {
+/* Kind band: kind word + "in <umbrella>" */
+.app-result-card__band {
   display: flex;
   align-items: baseline;
   gap: var(--space-xs);
   min-width: 0;
+  padding: var(--space-sNudge) var(--space-l);
+  background: var(--app-bg-light);
+  background: color-mix(in srgb, var(--app-result-kind) 10%, var(--app-bg-surface));
   font-size: var(--font-size-200);
   line-height: var(--line-height-200);
   color: var(--app-fg-muted);
 }
 
 .app-result-card__kind {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-sNudge);
   flex-shrink: 0;
   font-weight: var(--font-weight-semibold);
-  color: var(--app-fg);
-}
-
-.app-result-card__kind::before {
-  content: "";
-  width: 8px;
-  height: 8px;
-  border-radius: var(--radius-sm);
-  background: var(--app-result-kind);
+  color: var(--app-result-kind-fg);
 }
 
 .app-result-card__umbrella {
@@ -276,8 +268,30 @@
   text-overflow: ellipsis;
 }
 
+.app-result-card__body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-s);
+  padding: var(--space-l) var(--space-l) var(--space-mNudge);
+  min-width: 0;
+}
+
+/* Title left, status badge right */
+.app-result-card__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-m);
+}
+
+.app-result-card__head .app-status-badge {
+  flex-shrink: 0;
+}
+
 .app-result-card__title {
-  margin: var(--space-xs) 0 0;
+  margin: 0;
+  min-width: 0;
   font-size: var(--font-size-400);
   line-height: 22px;
   font-weight: var(--font-weight-semibold);
@@ -304,11 +318,10 @@
 /* Footer pinned to the bottom so footers line up across a grid row */
 .app-result-card__footer {
   margin-top: auto;
-  padding-top: var(--space-m);
-  border-top: var(--stroke-thin) solid var(--app-border);
+  padding-top: var(--space-xs);
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
   gap: var(--space-xs) var(--space-l);
   min-width: 0;
@@ -318,23 +331,11 @@
 }
 
 .app-result-card__owner {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sNudge);
-  min-width: 0;
-}
-
-.app-cap-avatar.app-result-card__avatar {
-  width: 22px;
-  height: 22px;
-  font-size: var(--font-size-100);
-}
-
-.app-result-card__owner-name {
   min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  color: var(--app-fg);
 }
 
 .app-result-card__facts {

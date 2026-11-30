@@ -4,7 +4,7 @@ import {
 	Container,
 	Router,
 } from "../libs/nofbiz/nofbiz.base.js";
-import { accessLevelLabel, initials } from "./display-helpers.js";
+import { accessLevelLabel } from "./display-helpers.js";
 
 export function statusClass(status) {
 	const key = (status || "").toLowerCase().replace(/\s+/g, "-");
@@ -15,15 +15,15 @@ export function statusClass(status) {
  * Shared card shell used by all three factories.
  *
  * Layout:
- *   Row 1  - kind marker + kind word ("Project"), optional "in <umbrella>", status badge on the right
- *   Row 2  - title (2-line clamp)
- *   Row 3  - context (2-line clamp)
- *   Footer - hairline, then owner (neutral initials + name) left and plain-text facts right
- *            (category, scope, access level; Confidential is tinted)
+ *   Band   - tinted strip across the top in the kind colour (project green,
+ *            program blue, proposal grey): kind word + optional "in <umbrella>"
+ *   Head   - title (2-line clamp) + status badge on the right (when the item has a status)
+ *   Body   - context (2-line clamp)
+ *   Footer - owner name left, plain-text facts right (category, scope,
+ *            access level; Confidential is tinted)
  *
- * The kind colour (project green, program blue, proposal grey) lives on the
- * card modifier class as --app-result-kind and paints the small square
- * before the kind word, so the colour always sits next to its label.
+ * The kind colours live on the card modifier class (--app-result-kind-bg /
+ * --app-result-kind-fg), so the band and its label always agree.
  *
  * @param {object} opts
  * @param {string}   opts.title
@@ -39,42 +39,30 @@ export function statusClass(status) {
  * @param {Function} onClick
  */
 function createResultCard({ title, status, pm, description, type, kind, umbrella, pmScope, accessLevel }, kindClass, onClick) {
-	const lineage = new Container(
+	const band = new Container(
 		[
 			new Text(kind, { type: "span", class: "app-result-card__kind" }),
 			umbrella
 				? new Text(`in ${umbrella}`, { type: "span", class: "app-result-card__umbrella" })
 				: null,
 		].filter(Boolean),
-		{ class: "app-result-card__lineage" },
+		{ class: "app-result-card__band" },
 	);
 
-	const headerRow = new Container(
+	const head = new Container(
 		[
-			lineage,
+			new Text(title, { type: "h3", class: "app-result-card__title" }),
 			status
 				? new Text(status, { type: "span", class: statusClass(status) })
 				: null,
 		].filter(Boolean),
-		{ class: "app-result-card__header" },
+		{ class: "app-result-card__head" },
 	);
-
-	const titleText = new Text(title, { type: "h3", class: "app-result-card__title" });
 
 	const descRow = new Text(description || "", {
 		type: "p",
 		class: "app-result-card__desc",
 	});
-
-	const owner = new Container(
-		pm
-			? [
-				new Text(initials(pm), { type: "span", class: "app-cap-avatar app-result-card__avatar" }),
-				new Text(pm, { type: "span", class: "app-result-card__owner-name" }),
-			]
-			: [],
-		{ class: "app-result-card__owner" },
-	);
 
 	const facts = [type, pmScope]
 		.filter(Boolean)
@@ -85,14 +73,16 @@ function createResultCard({ title, status, pm, description, type, kind, umbrella
 	}
 
 	const footerRow = new Container(
-		[owner, new Container(facts, { class: "app-result-card__facts" })],
+		[
+			new Text(pm || "", { type: "span", class: "app-result-card__owner" }),
+			new Container(facts, { class: "app-result-card__facts" }),
+		],
 		{ class: "app-result-card__footer" },
 	);
 
-	const card = new Card(
-		[headerRow, titleText, descRow, footerRow],
-		{ class: `app-result-card ${kindClass}` },
-	);
+	const body = new Container([head, descRow, footerRow], { class: "app-result-card__body" });
+
+	const card = new Card([band, body], { class: `app-result-card ${kindClass}` });
 
 	card.setEventHandler("click", onClick);
 
@@ -141,7 +131,6 @@ export function createProgramCard(program) {
 	return createResultCard(
 		{
 			title: program.Title,
-			status: "In Progress",
 			pm: extractDisplayName(program.ProgramSponsor),
 			description: program.Context,
 			type: "",
