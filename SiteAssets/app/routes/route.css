@@ -199,23 +199,23 @@
 }
 
 /* ---------- Result card ----------
-   Flat hairline card. The item kind shows as a tinted band across the top
+   Flat hairline card. The item kind shows as a solid band across the top
    (project green, program blue, proposal grey) holding the kind word and
-   the umbrella. Kind colours live on the modifier classes; the band wash is
-   20% of the kind colour so all three read at the same strength.
-   Facts are plain text, no pills. */
+   the umbrella. Band and text colours live on the modifier classes; each
+   pair passes WCAG AA for the 12px band text (green uses the hover shade,
+   white on the base brand green is only 3.9:1). Facts are plain text. */
 
 .app-result-card--project {
-  --app-result-kind: var(--app-primary);
-  --app-result-kind-fg: var(--app-primary-active);
+  --app-result-kind-bg: var(--app-primary-hover);
+  --app-result-kind-on: var(--color-fg-inverted);
 }
 .app-result-card--program {
-  --app-result-kind: var(--app-accent-blue);
-  --app-result-kind-fg: var(--color-info-hover);
+  --app-result-kind-bg: var(--app-accent-blue);
+  --app-result-kind-on: var(--color-fg-inverted);
 }
 .app-result-card--proposal {
-  --app-result-kind: var(--color-fg-tertiary);
-  --app-result-kind-fg: var(--app-fg-muted);
+  --app-result-kind-bg: var(--color-stroke-strong);
+  --app-result-kind-on: var(--app-fg);
 }
 
 .app-result-card.nofbiz__card {
@@ -248,17 +248,15 @@
   gap: var(--space-xs);
   min-width: 0;
   padding: var(--space-sNudge) var(--space-l);
-  background: var(--app-bg-light);
-  background: color-mix(in srgb, var(--app-result-kind) 20%, var(--app-bg-surface));
+  background: var(--app-result-kind-bg);
   font-size: var(--font-size-200);
   line-height: var(--line-height-200);
-  color: var(--app-fg-muted);
+  color: var(--app-result-kind-on);
 }
 
 .app-result-card__kind {
   flex-shrink: 0;
   font-weight: var(--font-weight-semibold);
-  color: var(--app-result-kind-fg);
 }
 
 .app-result-card__umbrella {
