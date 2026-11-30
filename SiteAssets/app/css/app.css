@@ -1592,6 +1592,7 @@ select:focus-visible {
 	border-right: 1px solid var(--color-stroke-subtle);
 	border-radius: 0;
 	background: transparent;
+	color: var(--color-fg-primary);
 	font-size: var(--font-size-200);
 	font-weight: var(--font-weight-regular);
 	cursor: pointer;
@@ -1610,10 +1611,6 @@ select:focus-visible {
 	background: var(--color-brand-selected);
 	color: var(--color-brand-primary);
 	font-weight: var(--font-weight-semibold);
-}
-
-.app-view-ctrl__btn {
-	font-size: var(--font-size-200);
 }
 
 /* --------------------------------------------------------------------------
@@ -1652,14 +1649,6 @@ select:focus-visible {
 	font-size: var(--font-size-300);
 	font-weight: var(--font-weight-semibold);
 	color: var(--color-fg-primary);
-}
-
-.app-umbrella-hovercard__pill {
-	display: inline-block;
-	padding: 1px 8px;
-	border-radius: var(--radius-xl);
-	font-size: var(--font-size-100);
-	font-weight: var(--font-weight-semibold);
 }
 
 .app-umbrella-hovercard__rows {
@@ -1735,6 +1724,42 @@ select:focus-visible {
 	font-size: var(--font-size-200);
 	color: var(--color-fg-secondary);
 }
+
+/* --------------------------------------------------------------------------
+   SVG utility classes (tree-viz.js)
+   Map design tokens to SVG fill/stroke/text. Never use raw hex in tree-viz.js;
+   assign these classes via .attr('class', ...) instead of inline fill/stroke.
+   -------------------------------------------------------------------------- */
+
+/* Fill */
+.app-svg-fill-brand-selected      { fill: var(--color-brand-selected); }
+.app-svg-fill-brand-selected-dark { fill: var(--color-brand-selected); opacity: 0.7; }
+.app-svg-fill-base                 { fill: var(--color-bg-base); }
+.app-svg-fill-secondary            { fill: var(--color-bg-secondary); }
+.app-svg-fill-subtle               { fill: var(--color-bg-subtle); }
+
+/* Stroke */
+.app-svg-stroke-brand    { stroke: var(--color-brand-primary); }
+.app-svg-stroke-tint     { stroke: var(--color-brand-selected); }
+.app-svg-stroke-default  { stroke: var(--color-stroke-subtle); }
+.app-svg-stroke-strong   { stroke: var(--color-stroke-strong); }
+.app-svg-stroke-fg       { stroke: var(--color-fg-primary); }
+.app-svg-stroke-subtle   { stroke: var(--color-stroke-subtle); }
+.app-svg-stroke-dashed   { stroke-dasharray: 4 3; }
+
+/* SVG text */
+.app-svg-text-fg        { fill: var(--color-fg-primary); }
+.app-svg-text-muted     { fill: var(--color-fg-secondary); }
+.app-svg-text-tertiary  { fill: var(--color-fg-tertiary); }
+.app-svg-text-brand     { fill: var(--color-brand-primary); }
+
+/* SVG status fill (foreground color for text; for bubble circle fill use the token directly) */
+.app-svg-status--in-progress { fill: var(--app-status-progress-fg); }
+.app-svg-status--completed   { fill: var(--app-status-completed-fg); }
+.app-svg-status--delayed     { fill: var(--app-status-delayed-fg); }
+.app-svg-status--pipeline    { fill: var(--app-status-pipeline-fg); }
+.app-svg-status--on-hold     { fill: var(--app-status-on-hold-fg); }
+.app-svg-status--stopped     { fill: var(--app-status-stopped-fg); }
 
 /* --------------------------------------------------------------------------
    Indented tree rows — hover row highlight via CSS (SVG fill is set inline)

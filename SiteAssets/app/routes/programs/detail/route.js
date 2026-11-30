@@ -205,7 +205,7 @@ export default defineRoute(async (config) => {
   // ---- Direct children table ----
 
   // Umbrella view link in heading
-  const umbrellaLink = new Button('Open umbrella view →', {
+  const umbrellaLink = new Button('Open umbrella view', {
     variant: 'text',
     class: 'app-section-card__heading-link',
     onClickHandler: () => {
