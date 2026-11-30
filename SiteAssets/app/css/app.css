@@ -865,8 +865,8 @@ select:focus-visible {
 }
 
 /* Access-level badge color modifiers.
-   Combine with .app-status-badge (project detail header) as the size/shape base.
-   Result cards print the access level as plain text instead. Colors follow the same semantic hierarchy as status badges:
+   Combine with .app-status-badge (detail header) or .app-result-card__pill (card footer)
+   as the size/shape base. Colors follow the same semantic hierarchy as status badges:
    - no restriction: neutral grey (no visual alarm)
    - internal: amber warning (access is restricted but not secret)
    - confidential: danger red (highest restriction) */

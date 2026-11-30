@@ -186,7 +186,7 @@
 .app-home-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--space-xl);
+  gap: 16px;
   align-content: start;
 }
 
@@ -198,164 +198,191 @@
   .app-home-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
-/* ---------- Result card ----------
-   Flat hairline card. The item kind shows as a solid band across the top
-   (project green, program blue, proposal grey) holding the kind word and
-   the umbrella. Band and text colours live on the modifier classes; each
-   pair passes WCAG AA for the 12px band text (green uses the hover shade,
-   white on the base brand green is only 3.9:1). Facts are plain text. */
+/* ---------- Result card ---------- */
 
-.app-result-card--project {
-  --app-result-kind-bg: var(--app-primary-hover);
-  --app-result-kind-on: var(--color-fg-inverted);
-}
-.app-result-card--program {
-  --app-result-kind-bg: var(--app-accent-blue);
-  --app-result-kind-on: var(--color-fg-inverted);
-}
-.app-result-card--proposal {
-  --app-result-kind-bg: var(--color-stroke-strong);
-  --app-result-kind-on: var(--app-fg);
-}
-
-.app-result-card.nofbiz__card {
-  margin: 0;
-  padding: 0;
-  gap: 0;
-  place-items: stretch;
-  place-content: stretch;
-  overflow: hidden;
+.app-result-card {
   background: var(--app-bg-surface);
   border: var(--stroke-thin) solid var(--app-border);
-  border-radius: var(--app-card-radius);
-  box-shadow: none;
-  cursor: pointer;
-  box-sizing: border-box;
-  text-align: left;
-  transition: border-color var(--app-transition-fast),
-              box-shadow var(--app-transition-fast);
-}
-
-.app-result-card.nofbiz__card:hover {
-  border-color: var(--app-border-strong);
-  box-shadow: var(--app-card-shadow);
-}
-
-/* Kind band: kind word + "in <umbrella>" */
-.app-result-card__band {
+  border-radius: 8px;
+  padding: 20px;
   display: flex;
-  align-items: baseline;
-  gap: var(--space-xs);
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: var(--app-card-shadow);
+  cursor: pointer;
+  min-height: 168px;
+  box-sizing: border-box;
+  transition: box-shadow 150ms cubic-bezier(.33, 0, .67, 1),
+              transform 150ms cubic-bezier(.33, 0, .67, 1);
+}
+
+.app-result-card:hover {
+  box-shadow: var(--app-card-shadow-hover);
+  transform: translateY(-1px);
+}
+
+/* Status badge in the result card header must never shrink */
+.app-result-card__header .app-status-badge {
+  flex-shrink: 0;
+}
+
+/* Kind-specific left border (colored identifier strip) */
+.app-result-card--project {
+  border-left: var(--stroke-thickest) solid var(--app-primary);
+}
+
+.app-result-card--program {
+  border-left: var(--stroke-thickest) solid var(--app-accent-blue);
+}
+
+.app-result-card--proposal {
+  border-left: var(--stroke-thickest) solid var(--app-border-strong);
+}
+
+/* Header row: title-stack left (flex: 1), status pill right (flex-shrink: 0) */
+.app-result-card__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  align-self: stretch;
+  text-align: left;
+}
+
+/* Left stack: umbrella overline + title, owns the available width */
+.app-result-card__title-stack {
+  flex: 1;
   min-width: 0;
-  padding: var(--space-sNudge) var(--space-l);
-  background: var(--app-result-kind-bg);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* Umbrella overline: muted, smaller than the title, single-line with ellipsis */
+.app-result-card__umbrella {
   font-size: var(--font-size-200);
   line-height: var(--line-height-200);
-  color: var(--app-result-kind-on);
-}
-
-.app-result-card__kind {
-  flex-shrink: 0;
-  font-weight: var(--font-weight-semibold);
-}
-
-.app-result-card__umbrella {
-  min-width: 0;
+  color: var(--app-fg-muted);
+  display: block;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.app-result-card__body {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-s);
-  padding: var(--space-l) var(--space-l) var(--space-mNudge);
-  min-width: 0;
-}
-
-/* Title left, status badge right */
-.app-result-card__head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: var(--space-m);
-}
-
-.app-result-card__head .app-status-badge {
-  flex-shrink: 0;
-}
-
 .app-result-card__title {
-  margin: 0;
-  min-width: 0;
   font-size: var(--font-size-400);
   line-height: 22px;
   font-weight: var(--font-weight-semibold);
   color: var(--app-fg);
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow-wrap: anywhere;
-}
-
-.app-result-card__desc {
   margin: 0;
-  font-size: var(--font-size-300);
-  line-height: 20px;
-  color: var(--app-fg-muted);
+  white-space: nowrap;
   overflow: hidden;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow-wrap: anywhere;
+  text-overflow: ellipsis;
 }
 
-/* Footer pinned to the bottom so footers line up across a grid row */
-.app-result-card__footer {
-  margin-top: auto;
-  padding-top: var(--space-xs);
+/* PM row: avatar initials + display name */
+.app-result-card__pm {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-xs) var(--space-l);
+  align-items: center;
+  gap: 8px;
   min-width: 0;
+}
+
+.app-result-card__avatar {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--app-primary-light);
+  color: var(--app-primary-active);
+  font-size: var(--font-size-100);
+  font-weight: var(--font-weight-semibold);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.app-result-card__pm-name {
   font-size: var(--font-size-200);
   line-height: var(--line-height-200);
   color: var(--app-fg-muted);
-}
-
-.app-result-card__owner {
-  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  color: var(--app-fg);
-}
-
-.app-result-card__facts {
   min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
-.app-result-card__fact + .app-result-card__fact::before {
-  content: ", ";
+/* Thin horizontal divider between sections */
+.app-result-card__divider {
+  height: var(--stroke-thin);
+  background: var(--app-border);
+  flex-shrink: 0;
 }
 
-.app-result-card__fact--confidential {
-  color: var(--app-status-stopped-fg);
-  font-weight: var(--font-weight-semibold);
-}
-
-/* The separator comma belongs to the fact span; keep it muted */
-.app-result-card__fact--confidential::before {
+/* Description: 14px muted, 2-line clamp */
+.app-result-card__desc {
+  font-size: var(--font-size-300);
+  line-height: 20px;
   color: var(--app-fg-muted);
-  font-weight: var(--font-weight-regular);
+  margin: 0;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+}
+
+/* Footer row: flex row holding entry-type pill + project-type pill */
+.app-result-card__footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* Base pill shared by all footer pills */
+.app-result-card__pill {
+  display: inline-block;
+  padding: 2px var(--space-m);
+  border-radius: var(--radius-circular);
+  font-size: var(--font-size-100);
+  line-height: var(--line-height-100);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+/* Entry-type pill modifiers (match card left-border accent colors) */
+.app-result-card__pill--project {
+  background: var(--app-primary-light);
+  color: var(--app-primary-active);
+}
+
+.app-result-card__pill--program {
+  background: var(--app-status-proposal-bg);
+  color: var(--app-status-proposal-fg);
+}
+
+.app-result-card__pill--proposal {
+  background: var(--app-bg-light);
+  color: var(--app-text-muted);
+}
+
+/* Project-type pill (purple, distinct from every entry color) */
+.app-result-card__pill--type {
+  background: var(--app-status-pipeline-bg);
+  color: var(--app-status-pipeline-fg);
+}
+
+/* Scope pill (amber/orange, distinct from green/blue/gray/purple) */
+.app-result-card__pill--scope {
+  background: var(--app-status-on-hold-bg);
+  color: var(--app-status-on-hold-fg);
 }
 
 /* ---------- Empty state (search query with no matches) ---------- */

@@ -7,8 +7,8 @@ import { ACCESS_LEVEL_BADGE_LABELS } from './constants.js'
 
 /**
  * Returns the CSS modifier class for an access-level badge.
- * Combine with `.app-status-badge` (project detail header) as the base class.
- * Result cards show the access level as plain text (`accessLevelLabel`).
+ * Combine with `.app-status-badge` (detail header) or `.app-result-card__pill`
+ * (card footer) as the base class -- both size/shape classes are compatible.
  *
  * @param {string} accessLevel - NoRestriction | Internal | Confidential
  * @returns {string} modifier class string (e.g. "app-access-badge--confidential")
